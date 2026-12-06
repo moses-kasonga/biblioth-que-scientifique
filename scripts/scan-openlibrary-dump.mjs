@@ -144,6 +144,7 @@ function normalizeWork(row, raw) {
     external_record_id: workId,
     source_record_version: row.revision || row.lastModified || "unknown",
     title: String(raw.title ?? "").trim(),
+    description: typeof raw.description === "string" ? raw.description : (typeof raw.description?.value === "string" ? raw.description.value : null),
     first_publish_year: parsePublicationYear(raw.first_publish_date),
     authors: Array.isArray(raw.authors) ? raw.authors : [],
     author_keys: authorKeysFromWork(raw),
@@ -347,7 +348,7 @@ export async function scanOpenLibraryDumps(options) {
           alternate_names: Array.isArray(raw.alternate_names) ? raw.alternate_names.map(String) : [],
           birth_date: String(raw.birth_date ?? "").trim() || null,
           death_date: String(raw.death_date ?? "").trim() || null,
-          entity_type: String(raw.entity_type ?? "").trim() || null,
+          entity_type: String(raw.entity_type?.key ?? raw.entity_type ?? "").trim() || "person",
           remote_ids: raw.remote_ids && typeof raw.remote_ids === "object" ? raw.remote_ids : {},
           raw_payload: raw,
         };

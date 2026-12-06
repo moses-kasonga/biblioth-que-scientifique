@@ -176,9 +176,30 @@ async function findLegacyWorkEvidence(client, sourceSystemId, externalId) {
   return r.rows[0]?.target_id ?? null;
 }
 
-async function findLegacyAgentEvidence(client, sourceSystemId, externalId) {
+export async function findLegacyAgentEvidence(client, sourceSystemId, externalId) {
+  // The legacy pilot stored authors in the Edition payload and ordered Work–Agent
+  // links by the same author-array position. Match on that position; joining every
+  // agent attached to the Work can falsely make a single author ID look ambiguous.
   const r = await client.query(
-    "SELECT DISTINCT wa.agent_id AS target_id FROM bibliotheque.source_records sr JOIN bibliotheque.source_record_links srl ON srl.source_record_id=sr.source_record_id AND srl.edition_id IS NOT NULL JOIN bibliotheque.edition_works ew ON ew.edition_id=srl.edition_id JOIN bibliotheque.work_agents wa ON wa.work_id=ew.work_id CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(sr.payload->'authors')='array' THEN sr.payload->'authors' ELSE '[]'::jsonb END) author_ref WHERE sr.source_system_id=$1 AND upper(regexp_replace(COALESCE(author_ref->>'key',author_ref->'author'->>'key',''), '^.*/', ''))=$2 LIMIT 2",
+    `SELECT DISTINCT wa.agent_id AS target_id
+     FROM bibliotheque.source_records sr
+     JOIN bibliotheque.source_systems ss USING(source_system_id)
+     JOIN bibliotheque.source_record_links srl
+       ON srl.source_record_id=sr.source_record_id AND srl.work_id IS NOT NULL
+     CROSS JOIN LATERAL jsonb_array_elements(
+       CASE WHEN jsonb_typeof(sr.payload->'authors')='array'
+         THEN sr.payload->'authors' ELSE '[]'::jsonb END
+     ) WITH ORDINALITY AS author_ref(value, ordinality)
+     JOIN bibliotheque.work_agents wa
+       ON wa.work_id=srl.work_id
+      AND wa.sequence_no=author_ref.ordinality
+      AND wa.role_code='author'
+     WHERE ss.source_code=$1
+       AND upper(regexp_replace(
+         COALESCE(author_ref.value->>'key',author_ref.value->'author'->>'key',''),
+         '^.*/', ''
+       ))=$2
+     LIMIT 2`,
     [sourceSystemId, externalId.toUpperCase()],
   );
   if (r.rowCount > 1) throw new Error("Plusieurs Agents historiques correspondent à " + externalId + "; import bloqué pour revue manuelle.");

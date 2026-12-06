@@ -56,9 +56,11 @@ function uniqueTexts(values, excluded = new Set()) {
   return out;
 }
 function canonicalAgentType(value) {
-  const key = String(value ?? "").trim().toLocaleLowerCase("en");
+  const raw = value && typeof value === "object" ? (value.key ?? value.type ?? value.name ?? "") : value;
+  const key = String(raw ?? "").trim().toLocaleLowerCase("en");
   if (["person", "family", "meeting", "jurisdiction", "other"].includes(key)) return key;
-  if (["corporate", "corporate_body", "organization", "organisation"].includes(key)) return "corporate_body";
+  if (["corporate", "corporate_body", "organization", "organisation", "/type/organization"].includes(key)) return "corporate_body";
+  if (["", "/type/author", "/type/person"].includes(key)) return "person";
   return "other";
 }
 function canonicalEditionType(value) {

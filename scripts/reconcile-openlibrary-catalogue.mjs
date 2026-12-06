@@ -7,37 +7,15 @@ export const EXPECTED_BRANCH = "br-lingering-mud-becn8dmd";
 
 export const SETUP_STATEMENTS = [
   "CREATE TEMP TABLE tmp_ol_language_map (raw_code text PRIMARY KEY, code text NOT NULL, name_native text NOT NULL, name_english text NOT NULL) ON COMMIT DROP",
-  "INSERT INTO tmp_ol_language_map (raw_code, code, name_native, name_english) VALUES " +
-    "('eng','en','English','English'),('spa','es','Español','Spanish')," +
-    "('cmn','zh','中文','Chinese'),('chi','zh','中文','Chinese')," +
-    "('jpn','ja','日本語','Japanese'),('ger','de','Deutsch','German')," +
-    "('fre','fr','Français','French'),('rus','ru','Русский','Russian')," +
-    "('por','pt','Português','Portuguese'),('ita','it','Italiano','Italian')," +
-    "('ind','id','Bahasa Indonesia','Indonesian'),('gre','el','Ελληνικά','Greek')," +
-    "('hun','hu','Magyar','Hungarian'),('vie','vi','Tiếng Việt','Vietnamese')," +
-    "('tha','th','ไทย','Thai'),('pol','pl','Polski','Polish')," +
-    "('afr','af','Afrikaans','Afrikaans'),('urd','ur','اردو','Urdu')," +
-    "('gle','ga','Gaeilge','Irish'),('ara','ar','العربية','Arabic')," +
-    "('dut','nl','Nederlands','Dutch'),('kor','ko','한국어','Korean')," +
-    "('arm','hy','Հայերեն','Armenian'),('tam','ta','தமிழ்','Tamil')," +
-    "('cze','cs','Čeština','Czech'),('hrv','hr','Hrvatski','Croatian')," +
-    "('cat','ca','Català','Catalan'),('guj','gu','ગુજરાતી','Gujarati')," +
-    "('wel','cy','Cymraeg','Welsh'),('tur','tr','Türkçe','Turkish')",
-  "CREATE TEMP TABLE tmp_ol_source_work ON COMMIT DROP AS " +
-    "SELECT DISTINCT sr.source_record_id, sr.external_record_id, sr.payload, e.edition_id, ew.work_id, " +
-    "NULLIF(BTRIM(e.title_statement), '') AS title_text, e.publication_year_from " +
-    "FROM bibliotheque.source_records sr " +
-    "JOIN bibliotheque.source_systems ss ON ss.source_system_id = sr.source_system_id AND ss.source_code = 'openlibrary' " +
-    "JOIN bibliotheque.source_record_links srl ON srl.source_record_id = sr.source_record_id AND srl.edition_id IS NOT NULL " +
-    "JOIN bibliotheque.editions e ON e.edition_id = srl.edition_id " +
-    "JOIN bibliotheque.edition_works ew ON ew.edition_id = e.edition_id " +
-    "WHERE sr.record_status <> 'rejected' AND NULLIF(BTRIM(e.title_statement), '') IS NOT NULL",
   "INSERT INTO tmp_ol_language_map (raw_code, code, name_native, name_english) " +
     "SELECT DISTINCT raw_code, raw_code, raw_code, raw_code FROM (" +
     " SELECT lower(split_part(COALESCE(l->>'key',''), '/', 3)) AS raw_code " +
     " FROM tmp_ol_source_work s " +
     " CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.payload->'languages')='array' THEN s.payload->'languages' ELSE '[]'::jsonb END) l" +
-    ") language_keys WHERE raw_code ~ '^[a-z]{2,3}
+    ") language_keys WHERE raw_code ~ '^[a-z]{2,3}$' AND raw_code <> 'und' " +
+    "ON CONFLICT (raw_code) DO NOTHING",
+  "CREATE TEMP TABLE tmp_ol_record_langs ON COMMIT DROP AS " +
+    "WITH recognized AS (" +
     " SELECT DISTINCT s.source_record_id, s.work_id, lm.code AS language_code " +
     " FROM tmp_ol_source_work s " +
     " CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.payload->'languages') = 'array' THEN s.payload->'languages' ELSE '[]'::jsonb END) l " +

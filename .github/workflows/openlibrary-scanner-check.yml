@@ -8,6 +8,10 @@ on:
       - "scripts/scan-openlibrary-dump.mjs"
       - "scripts/scan-openlibrary-dump.test.mjs"
       - "scripts/doab-import-core.mjs"
+      - "scripts/openlibrary-science-classifier.mjs"
+      - "scripts/openlibrary-science-classifier.test.mjs"
+      - "scripts/execute-openlibrary-canonical-import.mjs"
+      - "scripts/execute-openlibrary-canonical-import.test.mjs"
       - "scripts/reconcile-openlibrary-catalogue.mjs"
       - "scripts/reconcile-openlibrary-catalogue.test.mjs"
       - "package.json"
@@ -15,6 +19,7 @@ on:
   push:
     branches:
       - fix/openlibrary-scanner-resume
+      - prepare/openlibrary-100k-ready-2026-12-06
       - fix/openlibrary-canonical-reconciliation-2026-12-06
     paths:
       - "scripts/scan-openlibrary-dump.mjs"

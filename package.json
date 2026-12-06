@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "test": "node --check scripts/doab-import-core.mjs && node --check scripts/openalex-import-core.mjs && node --check scripts/hal-import-core.mjs && node --check scripts/openlibrary-import-core.mjs && node --check scripts/openlibrary-science-classifier.mjs && node --check scripts/execute-openlibrary-canonical-import.mjs && node --check scripts/execute-openlibrary-canonical-import.test.mjs && node --check scripts/reconcile-openlibrary-catalogue.mjs && node --check scripts/fetch-openlibrary.mjs && node --check scripts/run-historical-sampling.mjs && node --check scripts/scan-openlibrary-dump.mjs && node --check scripts/prepare-openlibrary-import.mjs && node --check scripts/verify-openlibrary-package.mjs && node --check scripts/plan-openlibrary-import.mjs && node --check scripts/verify-openlibrary-import-plan.mjs && node --check scripts/execute-openlibrary-import.mjs && node --check scripts/download-openlibrary-dumps.mjs && node --check scripts/fetch-openalex.mjs && node --check scripts/fetch-hal.mjs && node --check scripts/doab-json-feed-core.mjs && node --check scripts/import-doab.mjs && node --check scripts/fetch-doab-json.mjs && node --check scripts/fetch-doab-json-feed.mjs && node --test scripts/*.test.mjs",
+    "test": "node --check scripts/doab-import-core.mjs && node --check scripts/openalex-import-core.mjs && node --check scripts/hal-import-core.mjs && node --check scripts/openlibrary-import-core.mjs && node --check scripts/openlibrary-science-classifier.mjs && node --check scripts/execute-openlibrary-canonical-import.mjs && node --check scripts/execute-openlibrary-canonical-import.test.mjs && node --check scripts/reconcile-openlibrary-catalogue.mjs && node --check scripts/reconcile-openlibrary-edition-links.mjs && node --check scripts/reconcile-openlibrary-edition-links.test.mjs && node --check scripts/fetch-openlibrary.mjs && node --check scripts/run-historical-sampling.mjs && node --check scripts/scan-openlibrary-dump.mjs && node --check scripts/prepare-openlibrary-import.mjs && node --check scripts/verify-openlibrary-package.mjs && node --check scripts/plan-openlibrary-import.mjs && node --check scripts/verify-openlibrary-import-plan.mjs && node --check scripts/execute-openlibrary-import.mjs && node --check scripts/download-openlibrary-dumps.mjs && node --check scripts/fetch-openalex.mjs && node --check scripts/fetch-hal.mjs && node --check scripts/doab-json-feed-core.mjs && node --check scripts/import-doab.mjs && node --check scripts/fetch-doab-json.mjs && node --check scripts/fetch-doab-json-feed.mjs && node --test scripts/*.test.mjs",
     "prebuild": "npm test",
     "build": "next build",
     "start": "next start",
@@ -18,7 +18,8 @@
     "verify:openlibrary-plan": "node scripts/verify-openlibrary-import-plan.mjs",
     "execute:openlibrary": "node scripts/execute-openlibrary-import.mjs",
     "download:openlibrary": "node scripts/download-openlibrary-dumps.mjs",
-    "execute:openlibrary-canonical": "node scripts/execute-openlibrary-canonical-import.mjs"
+    "execute:openlibrary-canonical": "node scripts/execute-openlibrary-canonical-import.mjs",
+    "reconcile:openlibrary-edition-links": "node scripts/reconcile-openlibrary-edition-links.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

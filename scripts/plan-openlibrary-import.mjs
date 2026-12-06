@@ -56,11 +56,24 @@ function uniqueTexts(values, excluded = new Set()) {
   return out;
 }
 function canonicalAgentType(value) {
-  const key = String(value ?? "").trim().toLocaleLowerCase("en");
+  const raw = value && typeof value === "object" ? (value.key ?? value.type ?? value.name ?? "") : value;
+  const key = String(raw ?? "").trim().toLocaleLowerCase("en");
   if (["person", "family", "meeting", "jurisdiction", "other"].includes(key)) return key;
-  if (["corporate", "corporate_body", "organization", "organisation"].includes(key)) return "corporate_body";
+  if (["corporate", "corporate_body", "organization", "organisation", "/type/organization"].includes(key)) return "corporate_body";
+  if (["", "/type/author", "/type/person"].includes(key)) return "person";
   return "other";
 }
+function canonicalEditionType(value) {
+  const format = String(value ?? "").toLowerCase();
+  if (/braille/.test(format)) return "braille";
+  if (/microform|microfilm|microfiche/.test(format)) return "microform";
+  if (/audiobook|audio cassette|audio cd|sound recording/.test(format)) return "audiobook";
+  if (/ebook|e-book|electronic|kindle|epub|pdf/.test(format)) return "ebook";
+  if (/manuscript|ms\b/.test(format)) return "manuscript";
+  if (/paperback|hardcover|hardback|print|ring.bound|spiral.bound|library binding|textbook binding|loose.leaf/.test(format)) return "print";
+  return "other";
+}
+
 function argsOf(argv) {
   const a = { packageDir: "./openlibrary-import-package", outDir: "./openlibrary-import-plan", batchSize: 500, help: false };
   for (let i = 0; i < argv.length; i++) {
@@ -93,6 +106,14 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
   const paths = Object.fromEntries(["editions", "works", "authors", "relationships"].map((k) => [k, resolve(input, sourceManifest.outputs[k].file)]));
   const review = { editions: new Set(), works: new Set(), authors: new Set() };
   const identities = { editions: new Map(), works: new Map(), authors: new Map() };
+  const isbnFrequency = new Map();
+  for await (const item of rows(paths.editions)) {
+    for (const isbn of Array.isArray(item.source_record.isbn_identifiers) ? item.source_record.isbn_identifiers : []) {
+      const normalized = String(isbn?.normalizedValue ?? "").replace(/[\\s-]/g, "").toUpperCase();
+      if (normalized) isbnFrequency.set(normalized, (isbnFrequency.get(normalized) ?? 0) + 1);
+    }
+  }
+  const ambiguousIsbnValues = [...isbnFrequency].filter(([, count]) => count > 1).map(([value]) => value).sort();
 
   for (const kind of ["editions", "works", "authors"]) {
     for await (const item of rows(paths[kind])) {
@@ -172,7 +193,7 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
     ["works", "propose_work", (r) => {
       const title = String(r.title ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
       return {
-        work: { work_type: "other", description: null, creation_year_from: null, creation_year_to: null, creation_date_display: null, record_status: "provisional" },
+        work: { work_type: "monograph", description: r.description ?? null, creation_year_from: null, creation_year_to: null, creation_date_display: null, record_status: "provisional" },
         expression: { expression_type: "other", description: null, record_status: "provisional" },
         titles: [{ language_code: null, title_type: "preferred", title_text: title, normalized_title: normalizeText(title), is_preferred: true, sequence_no: 1 }],
         first_publish_year_for_review: r.first_publish_year ?? null,
@@ -185,20 +206,23 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
       const year = Number.isInteger(r.publication_year) ? r.publication_year : null;
       const identifiers = [{ scheme_code: "olid", identifier_value: r.external_record_id, normalized_value: String(r.external_record_id).toUpperCase(), is_preferred: false }];
       for (const item of Array.isArray(r.isbn_identifiers) ? r.isbn_identifiers : []) {
-        if (item?.normalizedValue) identifiers.push({ scheme_code: "isbn", identifier_value: String(item.sourceValue ?? item.normalizedValue), normalized_value: String(item.normalizedValue).replace(/[\s-]/g, "").toUpperCase(), is_preferred: false });
+        const normalized = String(item?.normalizedValue ?? "").replace(/[\\s-]/g, "").toUpperCase();
+        if (normalized && isbnFrequency.get(normalized) === 1) {
+          identifiers.push({ scheme_code: "isbn", identifier_value: String(item.sourceValue ?? item.normalizedValue), normalized_value: normalized, is_preferred: false });
+        }
       }
       return {
         edition: {
-          edition_type: "other",
+          edition_type: canonicalEditionType(r.physical_format),
           title_statement: title,
           edition_statement: null,
           publication_place_text: null,
           publication_year_from: year,
           publication_year_to: year,
           publication_date_display: year ? String(year) : null,
-          extent_text: null,
+          extent_text: r.extent_text ?? null,
           physical_details: null,
-          format_note: null,
+          format_note: r.physical_format ?? null,
           record_status: "provisional",
         },
         identifiers,
@@ -330,7 +354,8 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
       unresolved_or_review_blocked_links_are_deferred: true,
       inferred_relationship_order_requires_review: true,
     },
-    counts,
+    counts: { ...counts, ambiguous_isbn_values_excluded: ambiguousIsbnValues.length },
+    quality: { ambiguous_isbn_values_excluded: ambiguousIsbnValues },
     batches,
   };
   await atomicWrite(resolve(output, "plan-manifest.json"), JSON.stringify(planManifest, null, 2) + "\n");

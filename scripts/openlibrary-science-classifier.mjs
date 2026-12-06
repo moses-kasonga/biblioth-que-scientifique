@@ -69,7 +69,7 @@ const LC_RULES = [
 const ADMIN_TITLE = /\b(provisional list of registrants|list of registrants|list of participants|registration list|attendance list|membership list|mailing list|directory of members|conference registration|programme only)\b/;
 const LOW_VALUE_ONLY = /\b(folklore|myths? and legends?|legendary tales|fiction|juvenile fiction|children'?s stories?)\b/;
 const ALTERNATIVE_HEALTH_ONLY = /\b(alternative medicine|naturopath(y|ic)|herbal supplements?|dietary supplements?|consumer health|health and fitness|therapeutic use)\b/;
-const NON_ACADEMIC_BUSINESS = /\b(business\s*(?:&|and)\s*economics|business economics|motorcycle registrations?|market outlook)\b/;
+const NON_ACADEMIC_BUSINESS = /\b(business\s*(?:&|and)?\s*economics|motorcycle registrations?|market outlook)\b/;
 
 function flattenStrings(value) {
   if (value == null) return [];

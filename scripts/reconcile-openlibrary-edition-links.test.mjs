@@ -25,7 +25,7 @@ test("apply only inserts idempotent edition-expression and OLID links", () => {
   assert.equal(APPLY_STATEMENTS.length, 3);
   for (const statement of APPLY_STATEMENTS) {
     assert.match(statement, /^INSERT INTO bibliotheque\./i);
-    assert.match(statement, /ON CONFLICT[\\s\\S]*DO NOTHING/i);
+    assert.match(statement, /ON CONFLICT[\s\S]*DO NOTHING/i);
     assert.doesNotMatch(statement, /\b(DELETE|UPDATE|TRUNCATE|DROP|ALTER)\b/i);
   }
 });

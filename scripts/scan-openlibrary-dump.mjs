@@ -6,9 +6,8 @@ import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { normalizeIsbn, normalizeLanguage, parsePublicationYear } from "./doab-import-core.mjs";
-
-const SCIENCE_SUBJECT = /(science|scientific|mathemat|math[eé]m|physic|physique|qu[ií]mic|chemistry|biolog|medicine|medical|m[eé]decine|ingenier|engineering|computer science|informatique|informatics|geolog|geoscience|astronom|statistics|statistique|social sciences|sciences sociales|economics|[eé]conomie)/i;
+import { normalizeIsbn, parsePublicationYear } from "./doab-import-core.mjs";
+import { classifyOpenLibraryRecord, normalizeOpenLibraryLanguage } from "./openlibrary-science-classifier.mjs";
 
 function parseArgs(argv) {
   const args = {
@@ -84,29 +83,17 @@ function authorKeysFromWork(raw) {
   ).filter(Boolean))];
 }
 
-function isScientific(record) {
-  const subjects = Array.isArray(record?.subjects) ? record.subjects : [];
-  const textFields = [
-    record?.title,
-    record?.subtitle,
-    record?.description,
-    ...(Array.isArray(record?.notes) ? record.notes : [record?.notes]),
-    ...subjects,
-    record?.lc_classifications,
-    record?.dewey_decimal_class,
-  ];
-  const searchable = textFields.flat(Infinity).filter(Boolean).map(String);
-  return searchable.some((value) => SCIENCE_SUBJECT.test(value));
-}
-
 function classifyEdition(record, year, fromYear, toYear) {
-  if (year && (year < fromYear || year > toYear)) return "outside_year_window";
-  if (!isScientific(record)) return "non_scientific";
-  if (!year) return "review_missing_year";
-  return "selected";
+  if (year && (year < fromYear || year > toYear)) {
+    return { status: "outside_year_window", science: null };
+  }
+  const science = classifyOpenLibraryRecord(record);
+  if (!science.qualified) return { status: "non_scientific", science };
+  if (!year) return { status: "review_missing_year", science };
+  return { status: "selected", science };
 }
 
-function normalizeEdition(row, raw, classification = "selected") {
+function normalizeEdition(row, raw, classification = { status: "selected", science: null }) {
   const editionId = keyId(row.key, "M");
   const year = parsePublicationYear(raw.publish_date);
   const subjects = Array.isArray(raw.subjects) ? raw.subjects.map(String) : [];
@@ -118,7 +105,7 @@ function normalizeEdition(row, raw, classification = "selected") {
   const languagesRaw = Array.isArray(raw.languages) ? raw.languages : [];
   const languages = [...new Set(
     languagesRaw
-      .map((item) => normalizeLanguage(String(item?.key ?? "").split("/").pop()))
+      .map((item) => normalizeOpenLibraryLanguage(String(item?.key ?? "").split("/").pop()))
       .filter(Boolean)
   )];
   const isbnRaw = [
@@ -138,10 +125,20 @@ function normalizeEdition(row, raw, classification = "selected") {
     external_record_id: editionId,
     source_record_version: row.revision || row.lastModified || "unknown",
     publication_year: year,
-    selection_status: classification === "review_missing_year" ? "review_required" : "selected",
+    selection_status: classification.status === "review_missing_year" ? "review_required" : "selected",
     title: String(raw.title ?? "").trim(),
     publisher_names: Array.isArray(raw.publishers) ? raw.publishers.map(String) : [],
     language_codes: languages,
+    // Preserve provider-native language objects for later source-aware reconciliation.
+    languages: languagesRaw,
+    raw_language_keys: [...new Set(languagesRaw.map((item) => String(item?.key ?? "").split("/").pop()).filter(Boolean))],
+    lc_classifications: Array.isArray(raw.lc_classifications) ? raw.lc_classifications : [],
+    dewey_decimal_class: Array.isArray(raw.dewey_decimal_class) ? raw.dewey_decimal_class : [],
+    notes: raw.notes ?? null,
+    physical_format: String(raw.physical_format ?? "").trim() || null,
+    extent_text: raw.pagination ?? (raw.number_of_pages ? String(raw.number_of_pages) + " pages" : null),
+    description: typeof raw.description === "string" ? raw.description : (typeof raw.description?.value === "string" ? raw.description.value : null),
+    science_classification: classification.science,
     work_keys: workKeys,
     isbn_identifiers: isbnIdentifiers,
     subjects,
@@ -157,6 +154,7 @@ function normalizeWork(row, raw) {
     external_record_id: workId,
     source_record_version: row.revision || row.lastModified || "unknown",
     title: String(raw.title ?? "").trim(),
+    description: typeof raw.description === "string" ? raw.description : (typeof raw.description?.value === "string" ? raw.description.value : null),
     first_publish_year: parsePublicationYear(raw.first_publish_date),
     authors: Array.isArray(raw.authors) ? raw.authors : [],
     author_keys: authorKeysFromWork(raw),
@@ -277,9 +275,9 @@ export async function scanOpenLibraryDumps(options) {
 
       const year = parsePublicationYear(raw.publish_date);
       const classification = classifyEdition(raw, year, fromYear, toYear);
-      if (classification === "outside_year_window") { editionStats.outsideYearWindow += 1; continue; }
-      if (classification === "non_scientific") { editionStats.nonScientific += 1; continue; }
-      if (classification === "review_missing_year") editionStats.reviewMissingYear += 1;
+      if (classification.status === "outside_year_window") { editionStats.outsideYearWindow += 1; continue; }
+      if (classification.status === "non_scientific") { editionStats.nonScientific += 1; continue; }
+      if (classification.status === "review_missing_year") editionStats.reviewMissingYear += 1;
       if (!year) editionStats.missingYear += 1;
 
       if (editionStats.selected >= maxEditions && !editionIds.has(keyId(row.key, "M"))) break;
@@ -360,7 +358,7 @@ export async function scanOpenLibraryDumps(options) {
           alternate_names: Array.isArray(raw.alternate_names) ? raw.alternate_names.map(String) : [],
           birth_date: String(raw.birth_date ?? "").trim() || null,
           death_date: String(raw.death_date ?? "").trim() || null,
-          entity_type: String(raw.entity_type ?? "").trim() || null,
+          entity_type: String(raw.entity_type?.key ?? raw.entity_type ?? "").trim() || "person",
           remote_ids: raw.remote_ids && typeof raw.remote_ids === "object" ? raw.remote_ids : {},
           raw_payload: raw,
         };
@@ -391,7 +389,7 @@ export async function scanOpenLibraryDumps(options) {
       toYear,
       maxEditions,
       skipMatching,
-      selectionRule: "title, subtitle, description, notes, subjects and classification fields are searched; missing publication years are retained for review, not asserted to be in-range",
+      selectionRule: "high-specificity subject, Dewey and Library of Congress evidence; strict discipline-specific title fallback; administrative ephemera, fiction/folklore-only titles, and alternative/consumer-health-only records excluded; missing publication years retained for review",
       resumeMode: "append-only JSONL recovery with external-ID deduplication; compressed input is replayed from the beginning to rebuild stream position",
     },
     editions: editionStats,

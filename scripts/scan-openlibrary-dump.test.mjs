@@ -21,6 +21,11 @@ test("streams edition and work dumps into separate JSONL files", async () => {
       publish_date: "1901",
       publishers: ["Science Press"],
       languages: [{ key: "/languages/eng" }],
+      lc_classifications: ["QC23.2"],
+      dewey_decimal_class: ["530"],
+      notes: "Includes references.",
+      physical_format: "Paperback",
+      pagination: "100 p.",
       isbn_10: ["0306406152"],
       isbn_13: ["9780306406157"],
       subjects: ["Physics", "Science"],
@@ -110,6 +115,13 @@ test("streams edition and work dumps into separate JSONL files", async () => {
     const authors = (await readFile(report.output.authorsPath, "utf8")).trim().split("\n").map(JSON.parse);
     assert.deepEqual(editions.map((record) => record.external_record_id), ["OL100M", "OL102M", "OL103M"]);
     assert.deepEqual(editions[0].work_keys, ["OL10W"]);
+    assert.deepEqual(editions[0].language_codes, ["en"]);
+    assert.deepEqual(editions[0].languages, [{ key: "/languages/eng" }]);
+    assert.deepEqual(editions[0].lc_classifications, ["QC23.2"]);
+    assert.deepEqual(editions[0].dewey_decimal_class, ["530"]);
+    assert.equal(editions[0].notes, "Includes references.");
+    assert.equal(editions[0].physical_format, "Paperback");
+    assert.equal(editions[0].extent_text, "100 p.");
     assert.deepEqual(editions[0].isbn_identifiers.map((item) => item.normalizedValue), ["0306406152", "9780306406157"]);
     assert.deepEqual(works.map((record) => record.external_record_id), ["OL10W", "OL12W", "OL13W"]);
     assert.deepEqual(works[0].author_keys, ["OL1A"]);

@@ -51,7 +51,7 @@ test("plans schema-aware, ordered batches and validates all guards",async()=>{
   assert.ok(ops.every(x=>x.data.canonical_write_allowed===false));
   assert.ok(!ops.some(x=>x.operation_type==="propose_edition"&&x.identity.external_record_id==="OL101M"));
   const work=ops.find(x=>x.operation_type==="propose_work");
-  assert.equal(work.data.work.work_type,"other");
+  assert.equal(work.data.work.work_type,"monograph");
   assert.equal(work.data.expression.expression_type,"other");
   assert.equal(work.data.titles[0].language_code,null);
   const edition=ops.find(x=>x.operation_type==="propose_edition");

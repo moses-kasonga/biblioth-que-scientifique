@@ -6,7 +6,7 @@ This workflow prepares and validates a reviewable import plan for the Bibliotheq
 
 - Use the official monthly Open Library dumps for bulk extraction. The public Search API is for low-volume discovery, not mass harvesting.
 - Keep Edition, Work and Author records separate. Preserve the source identifier, source revision and original JSON payload.
-- Restrict the initial selection to scientific/research subjects and publication years 1720–2026. The first planned batch may contain up to 100,000 Editions.
+- Restrict selection to scientific/research evidence and publication years 1720–2026. The first planned lot targets at least 100,000 qualified Edition candidates; 100,000 Editions do not imply 100,000 distinct Works.
 - Import bibliographic metadata only. Do not download, copy, proxy or redistribute book files as part of this workflow.
 - Rights for metadata and rights for full-text assets are separate questions. Any later asset-ingestion flow requires item-level rights evidence.
 
@@ -24,7 +24,7 @@ Run from the repository root with Node.js 22+:
 
     node scripts/verify-openlibrary-import-plan.mjs --plan-dir ./openlibrary-import-plan
 
-The scanner, package builder, package verifier, planner and plan verifier are offline tools. They do not read environment variables, connect to Neon, or mutate catalogue records.
+The scanner, package builder, package verifier, planner and plan verifier are offline tools. They do not read environment variables, connect to Neon, or mutate catalogue records. The scanner now uses `scripts/openlibrary-science-classifier.mjs`: specific controlled subjects, Dewey or Library of Congress evidence, and a strict discipline-specific title fallback. Administrative ephemera, folklore/fiction-only titles, consumer/alternative-health-only material and generic Business & Economics labels do not qualify by themselves. Records without a publication year are marked review-required, not assigned an invented date.
 
 ## Actual catalogue mapping
 
@@ -37,38 +37,38 @@ The plan targets the bibliotheque schema and mirrors its normalized model:
 - Source-to-catalogue links are emitted as provenance proposals.
 - Publisher names, free-text subject labels, language observations, inferred sequence order and unsupported identifiers remain visible for human review. They are not silently inserted into controlled reference tables.
 
-work_type, edition_type and expression_type use conservative other values where the source does not establish a more precise classification. first_publish_year is not written into a Work creation-year field. Edition language codes are not assigned to an Expression until the exact Expression is known.
+Works are proposed as provisional monographs unless the source establishes another Work type; descriptions are preserved. Physical formats are mapped to the controlled Edition type vocabulary. Publication years remain Edition-level. Titles, agents and relationship links are proposed separately, with deterministic IDs and ambiguity checks.
 
-## Batch integrity and resume model
+## Batch integrity and canonical execution
 
 Each JSONL file is one transaction boundary. Each operation carries a SHA-256-derived stable operation ID and idempotency key. Dependencies point only to earlier operations. The manifest records each batch checksum, sequence, operation count and boundary IDs.
 
-Before execution, verify every batch again. A future executor must:
-1. verify the plan and the exact approved Neon branch;
-2. create one import job and checkpoint each committed batch;
-3. process each batch in one database transaction;
-4. use operation IDs for idempotent resume;
-5. record per-source outcomes in import_records;
-6. refuse review-required records and any operation whose schema or dependency checks fail;
-7. require an explicit approval switch and a development-only branch allow-list.
+The canonical executor `scripts/execute-openlibrary-canonical-import.mjs` is dry-run by default:
 
-No database executor is enabled by this change. A generated plan is not an authorization to execute it.
+    node scripts/execute-openlibrary-canonical-import.mjs --package-dir ./openlibrary-import-package --plan-dir ./openlibrary-import-plan
 
-## Canonical reconciliation of an already-imported pilot
+The apply path is restricted to the Neon validation branch and dedicated importer role. It requires both `--target-branch-id br-lingering-mud-becn8dmd` and `NEXUS_IMPORT_ALLOWED_BRANCH_ID=br-lingering-mud-becn8dmd`, plus `DATABASE_IMPORT_URL` (or `DATABASE_URL_UNPOOLED`) for `bibliotheque_importer`. The executor checks the live database, branch and role attributes (`rolsuper=false`, `rolbypassrls=false`) before writing. It creates an import job, commits each batch in a transaction, checkpoints committed batches for resume, validates source payload hashes, records outcomes in `import_records`, uses deterministic IDs and `ON CONFLICT DO NOTHING`, and refuses ambiguous automatic merges. When an Edition is linked to a Work, it also creates the matching `edition_expressions` association. A single language is attached only when recognized and present in the controlled language table; multilingual, unknown or ambiguous language evidence is preserved in the raw source record and is not guessed.
 
-The source-record executor intentionally stores Open Library payloads and defers canonical writes. For a pilot whose editions and Edition–Work links already exist, run the separate, idempotent reconciliation pass:
+Do not use the web app's `DATABASE_URL` for bulk import. Do not use the Neon `production` branch or a Vercel Production variable. A successful dry-run is not permission to start the 100,000-record lot.
 
-    node scripts/reconcile-openlibrary-catalogue.mjs
+## Existing pilot link backfill
 
-This is a dry-run by default. It reports how many existing Work–Edition records can receive expressions, normalized titles, recognized language links, source subject terms, controlled disciplines and publication types. It reads only Open Library source records already linked to canonical editions and works.
+The already-imported pilot has a separate, narrowly scoped Edition–Expression and OLID backfill:
 
-Only after reviewing the dry-run report on the validation branch may the pass be applied:
+    node scripts/reconcile-openlibrary-edition-links.mjs
 
-    NEXUS_IMPORT_ALLOWED_BRANCH_ID=br-lingering-mud-becn8dmd \
-      node scripts/reconcile-openlibrary-catalogue.mjs \
-      --apply --target-branch-id br-lingering-mud-becn8dmd
+This command is dry-run by default. It creates temporary staging tables, reports Edition–Expression and OLID candidate counts, and rolls back its transaction. The apply path requires `bibliotheque_importer`, `--target-branch-id br-lingering-mud-becn8dmd` and the matching `NEXUS_IMPORT_ALLOWED_BRANCH_ID`. It performs only three idempotent inserts: Edition–Expression links, Edition OLIDs and unambiguous Work OLIDs. It does not rewrite Works, Editions, Expressions, titles or source payloads, and never touches Production.
 
-The script checks the live database name and Neon branch identifier before applying. It is pinned to the non-production branch `br-lingering-mud-becn8dmd`. Its canonical pass is insert-only, uses stable deterministic IDs and `ON CONFLICT DO NOTHING`, and never deletes or rewrites existing rows. Expressions and imported subject concepts are provisional; an unrecognized language is not guessed. ISO language codes not supported by the source-language map remain attached to the raw source payload and produce an expression without a language assignment.
+The earlier `scripts/reconcile-openlibrary-catalogue.mjs` remains the insert-only pilot enrichment step for provisional expressions, titles, recognized language links, subject labels, disciplines, publication types and provenance. Its scope is existing records already linked to canonical Editions and Works; it is not a replacement for the bulk canonical executor.
 
-**Scope limitation:** this pass enriches records already materialized as Editions and linked to Works. It does not turn a source-only Open Library import plan into new canonical Works/Expressions/Editions. The bulk planner/executor still marks those canonical proposals as deferred; a future 100,000-record run must not be treated as complete until its canonical proposal executor is implemented and validated separately.
+## 100,000-record readiness gate
 
+Do not start the full lot until all checks pass against the actual dump snapshot and manifest:
+
+- scanner `selected` count meets the agreed target; report Edition count, distinct Works, distinct Authors, missing-year review count, exclusions and scientific evidence separately;
+- a reviewed sample confirms the selected notices are scientific/research material and catches false positives such as registrant lists, folklore and consumer/alternative-health items;
+- package and plan verifiers pass with no missing/conflicting Work–Edition or Work–Author edges;
+- canonical-executor dry-run counts are reviewed and a small real-dump pilot on the validation branch confirms schema mapping, rollback/resume and idempotence;
+- post-import checks confirm no orphaned relationships, duplicate IDs, ambiguous merges, accidental digital assets or unsupported rights claims.
+
+The preparation branch adds code, tests and operational instructions only. **No new 100,000-record dump scan, import package or bulk import has been executed in this preparation step.** The current database population remains the existing 3,137-Work pilot.

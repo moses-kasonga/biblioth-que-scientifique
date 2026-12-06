@@ -123,7 +123,7 @@ export const APPLY_STATEMENTS = [
     "SELECT expression_id, work_id, 'other', 'provisional' FROM tmp_ol_work_langs " +
     "ON CONFLICT (expression_id) DO NOTHING",
   "INSERT INTO bibliotheque.expression_languages (expression_id, language_code, is_primary, language_role) " +
-    "SELECT expression_id, language_code, (lang_rank=1), 'content' FROM tmp_ol_work_langs WHERE language_code IS NOT NULL " +
+    "SELECT expression_id, language_code, TRUE, 'content' FROM tmp_ol_work_langs WHERE language_code IS NOT NULL " +
     "ON CONFLICT (expression_id, language_code) DO NOTHING",
   "WITH candidates AS (" +
     " SELECT w.expression_id, l.language_code, s.source_record_id, s.title_text, s.publication_year_from, " +

@@ -126,7 +126,7 @@ export const APPLY_STATEMENTS = [
     "SELECT expression_id, language_code, TRUE, 'content' FROM tmp_ol_work_langs WHERE language_code IS NOT NULL " +
     "ON CONFLICT (expression_id, language_code) DO NOTHING",
   "WITH candidates AS (" +
-    " SELECT w.expression_id, l.language_code, s.source_record_id, s.title_text, s.publication_year_from, " +
+    " SELECT w.expression_id, rl.language_code, s.source_record_id, s.title_text, s.publication_year_from, " +
     " lower(regexp_replace(BTRIM(s.title_text), '\\s+', ' ', 'g')) AS normalized_title " +
     " FROM tmp_ol_source_work s JOIN tmp_ol_record_langs rl ON rl.source_record_id=s.source_record_id AND rl.work_id=s.work_id " +
     " JOIN tmp_ol_work_langs w ON w.work_id=rl.work_id AND w.language_code IS NOT DISTINCT FROM rl.language_code " +

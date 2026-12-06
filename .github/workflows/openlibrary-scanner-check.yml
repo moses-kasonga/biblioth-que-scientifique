@@ -33,6 +33,8 @@ on:
       - "scripts/execute-openlibrary-canonical-import.test.mjs"
       - "scripts/reconcile-openlibrary-catalogue.mjs"
       - "scripts/reconcile-openlibrary-catalogue.test.mjs"
+      - "scripts/reconcile-openlibrary-edition-links.test.mjs"
+      - "scripts/reconcile-openlibrary-edition-links.mjs"
       - "package.json"
       - ".github/workflows/openlibrary-scanner-check.yml"
 

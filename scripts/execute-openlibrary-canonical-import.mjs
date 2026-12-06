@@ -166,6 +166,24 @@ async function findExistingTargetAcrossVersions(client, sourceSystemId, external
   return r.rows[0]?.target_id ?? null;
 }
 
+async function findLegacyWorkEvidence(client, sourceSystemId, externalId) {
+  const r = await client.query(
+    "SELECT DISTINCT srl.work_id AS target_id FROM bibliotheque.source_records sr JOIN bibliotheque.source_record_links srl USING(source_record_id) CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(sr.payload->'works')='array' THEN sr.payload->'works' ELSE '[]'::jsonb END) work_ref WHERE sr.source_system_id=$1 AND srl.work_id IS NOT NULL AND upper(regexp_replace(COALESCE(work_ref->>'key',''), '^.*/', ''))=$2 LIMIT 2",
+    [sourceSystemId, externalId.toUpperCase()],
+  );
+  if (r.rowCount > 1) throw new Error("Plusieurs Works historiques correspondent à " + externalId + "; import bloqué pour revue manuelle.");
+  return r.rows[0]?.target_id ?? null;
+}
+
+async function findLegacyAgentEvidence(client, sourceSystemId, externalId) {
+  const r = await client.query(
+    "SELECT DISTINCT wa.agent_id AS target_id FROM bibliotheque.source_records sr JOIN bibliotheque.source_record_links srl ON srl.source_record_id=sr.source_record_id AND srl.edition_id IS NOT NULL JOIN bibliotheque.edition_works ew ON ew.edition_id=srl.edition_id JOIN bibliotheque.work_agents wa ON wa.work_id=ew.work_id CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(sr.payload->'authors')='array' THEN sr.payload->'authors' ELSE '[]'::jsonb END) author_ref WHERE sr.source_system_id=$1 AND upper(regexp_replace(COALESCE(author_ref->>'key',author_ref->'author'->>'key',''), '^.*/', ''))=$2 LIMIT 2",
+    [sourceSystemId, externalId.toUpperCase()],
+  );
+  if (r.rowCount > 1) throw new Error("Plusieurs Agents historiques correspondent à " + externalId + "; import bloqué pour revue manuelle.");
+  return r.rows[0]?.target_id ?? null;
+}
+
 async function findIdentifierTarget(client, schemeCode, normalizedValue, targetColumn) {
   if (!["work_id", "edition_id"].includes(targetColumn)) throw new Error("Type de cible d'identifiant interdit.");
   const r = await client.query(
@@ -192,6 +210,7 @@ async function ensureAgent(client, operation, sourceSystemId) {
   const sourceRecordId = await getSourceRecordId(client, identity, sourceSystemId);
   let agentId = await findLinkedTarget(client, sourceRecordId, "agent_id");
   if (!agentId) agentId = await findExistingTargetAcrossVersions(client, sourceSystemId, identity.external_record_id, "agent_id");
+  if (!agentId) agentId = await findLegacyAgentEvidence(client, sourceSystemId, identity.external_record_id);
   if (!agentId) {
     agentId = stableCanonicalId("agent", identity.external_record_id);
     await client.query(
@@ -220,6 +239,7 @@ async function ensureWork(client, operation, sourceSystemId) {
   let workId = await findLinkedTarget(client, sourceRecordId, "work_id");
   if (!workId) workId = await findExistingTargetAcrossVersions(client, sourceSystemId, identity.external_record_id, "work_id");
   if (!workId) workId = await findIdentifierTarget(client, "olid", identity.external_record_id.toUpperCase(), "work_id");
+  if (!workId) workId = await findLegacyWorkEvidence(client, sourceSystemId, identity.external_record_id);
   if (!workId) {
     workId = stableCanonicalId("work", identity.external_record_id);
     const work = operation.data.work ?? {};

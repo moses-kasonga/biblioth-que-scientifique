@@ -274,6 +274,23 @@ async function ensureWork(client, operation, sourceSystemId) {
   return workId;
 }
 
+export async function ensureEditionExpressionAssociation(client, { editionId, workId, expressionId }) {
+  if (!editionId || !workId || !expressionId) {
+    throw new Error("Association Edition–Expression incomplète.");
+  }
+  await client.query(
+    "INSERT INTO bibliotheque.edition_expressions (edition_id,work_id,expression_id) VALUES ($1,$2,$3) ON CONFLICT (edition_id,work_id,expression_id) DO NOTHING",
+    [editionId, workId, expressionId],
+  );
+  const confirmed = await client.query(
+    "SELECT 1 FROM bibliotheque.edition_expressions WHERE edition_id=$1 AND work_id=$2 AND expression_id=$3",
+    [editionId, workId, expressionId],
+  );
+  if (confirmed.rowCount !== 1) {
+    throw new Error("Association Edition–Expression non confirmée.");
+  }
+}
+
 async function ensureEdition(client, operation, sourceSystemId) {
   const identity = operation.identity;
   const sourceRecordId = await getSourceRecordId(client, identity, sourceSystemId);
@@ -397,7 +414,12 @@ async function processOperation(client, operation, sourceSystemId, jobId, totals
           "INSERT INTO bibliotheque.edition_works (edition_id,work_id,content_role,sequence_no) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
           [editionId, workId, operation.data.content_role, operation.data.sequence_no],
         );
+        const expressionId = await findLinkedTarget(client, toSourceId, "expression_id");
+        if (!expressionId) throw new Error("Expression canonique absente pour le Work lié à cette Edition.");
+        await ensureEditionExpressionAssociation(client, { editionId, workId, expressionId });
+        await insertSourceLink(client, fromSourceId, "expression_id", expressionId);
         totals.edition_work_links += 1;
+        totals.edition_expression_links += 1;
       } else {
         const workId = await findLinkedTarget(client, fromSourceId, "work_id");
         const agentId = await findLinkedTarget(client, toSourceId, "agent_id");
@@ -460,8 +482,8 @@ export async function runOpenLibraryCanonicalImport(args) {
   const totals = {
     source_records_created: 0, source_records_unchanged: 0, review_required: 0,
     agents_processed: 0, works_processed: 0, editions_processed: 0,
-    source_links_processed: 0, edition_work_links: 0, work_agent_links: 0,
-    relationships_deferred_for_review: 0, batches_committed: 0,
+    source_links_processed: 0, edition_work_links: 0, work_agent_links: 0, edition_expression_links: 0,
+    relationships_deferred_for_review: 0, edition_expression_links: 0, batches_committed: 0,
   };
   try {
     const identity = await pool.query(

@@ -194,7 +194,7 @@ export async function findLegacyAgentEvidence(client, sourceSystemId, externalId
        ON wa.work_id=srl.work_id
       AND wa.sequence_no=author_ref.ordinality
       AND wa.role_code='author'
-     WHERE ss.source_code=$1
+     WHERE ss.source_system_id=$1
        AND upper(regexp_replace(
          COALESCE(author_ref.value->>'key',author_ref.value->'author'->>'key',''),
          '^.*/', ''

@@ -61,6 +61,17 @@ function canonicalAgentType(value) {
   if (["corporate", "corporate_body", "organization", "organisation"].includes(key)) return "corporate_body";
   return "other";
 }
+function canonicalEditionType(value) {
+  const format = String(value ?? "").toLowerCase();
+  if (/braille/.test(format)) return "braille";
+  if (/microform|microfilm|microfiche/.test(format)) return "microform";
+  if (/audiobook|audio cassette|audio cd|sound recording/.test(format)) return "audiobook";
+  if (/ebook|e-book|electronic|kindle|epub|pdf/.test(format)) return "ebook";
+  if (/manuscript|ms\b/.test(format)) return "manuscript";
+  if (/paperback|hardcover|hardback|print|ring.bound|spiral.bound|library binding|textbook binding|loose.leaf/.test(format)) return "print";
+  return "other";
+}
+
 function argsOf(argv) {
   const a = { packageDir: "./openlibrary-import-package", outDir: "./openlibrary-import-plan", batchSize: 500, help: false };
   for (let i = 0; i < argv.length; i++) {
@@ -172,7 +183,7 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
     ["works", "propose_work", (r) => {
       const title = String(r.title ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
       return {
-        work: { work_type: "other", description: null, creation_year_from: null, creation_year_to: null, creation_date_display: null, record_status: "provisional" },
+        work: { work_type: "monograph", description: r.description ?? null, creation_year_from: null, creation_year_to: null, creation_date_display: null, record_status: "provisional" },
         expression: { expression_type: "other", description: null, record_status: "provisional" },
         titles: [{ language_code: null, title_type: "preferred", title_text: title, normalized_title: normalizeText(title), is_preferred: true, sequence_no: 1 }],
         first_publish_year_for_review: r.first_publish_year ?? null,

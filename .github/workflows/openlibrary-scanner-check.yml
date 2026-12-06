@@ -20,6 +20,8 @@ on:
       - "scripts/scan-openlibrary-dump.mjs"
       - "scripts/scan-openlibrary-dump.test.mjs"
       - "scripts/doab-import-core.mjs"
+      - "scripts/reconcile-openlibrary-catalogue.mjs"
+      - "scripts/reconcile-openlibrary-catalogue.test.mjs"
       - "package.json"
       - ".github/workflows/openlibrary-scanner-check.yml"
 

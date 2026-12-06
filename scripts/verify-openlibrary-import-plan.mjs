@@ -49,6 +49,13 @@ export async function verifyOpenLibraryImportPlan(planDir) {
   if (!Number.isInteger(manifest.transaction_policy.batch_size_max) || manifest.transaction_policy.batch_size_max < 1 ||
       manifest.transaction_policy.batch_size_max > 5000) throw new Error("Taille maximale de lot invalide.");
 
+  if (!Number.isInteger(manifest.counts?.ambiguous_isbn_values_excluded) ||
+      manifest.counts.ambiguous_isbn_values_excluded < 0 ||
+      !Array.isArray(manifest.quality?.ambiguous_isbn_values_excluded) ||
+      manifest.quality.ambiguous_isbn_values_excluded.length !== manifest.counts.ambiguous_isbn_values_excluded ||
+      new Set(manifest.quality.ambiguous_isbn_values_excluded).size !== manifest.quality.ambiguous_isbn_values_excluded.length) {
+    throw new Error("Liste des ISBN ambigus exclus absente ou incohérente.");
+  }
   const safety = manifest.safety ?? {};
   for (const key of ["database_accessed", "canonical_entities_created", "source_records_written", "identifiers_inserted", "automatic_merges", "canonical_write_allowed_in_plan"]) {
     if (safety[key] !== false) throw new Error("Garantie de sécurité absente ou violée : " + key);

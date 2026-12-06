@@ -1,3 +1,14 @@
+const LANGUAGE_ALIASES = {
+  eng:"en", spa:"es", fre:"fr", fra:"fr", por:"pt", ger:"de", deu:"de", ita:"it", jpn:"ja", rus:"ru", cmn:"zh", chi:"zh", zho:"zh", kor:"ko", ara:"ar", heb:"he", dut:"nl", nld:"nl", swe:"sv", dan:"da", nor:"no", fin:"fi", pol:"pl", cze:"cs", ces:"cs", hun:"hu", gre:"el", ell:"el", tur:"tr", vie:"vi", tha:"th", ind:"id", may:"ms", msa:"ms", ben:"bn", tam:"ta", tel:"te", hin:"hi", urd:"ur", fas:"fa", per:"fa", ukr:"uk", bul:"bg", rum:"ro", ron:"ro", hrv:"hr", cat:"ca", wel:"cy", cym:"cy", gle:"ga", afr:"af", sqi:"sq", alb:"sq", srp:"sr", bos:"bs", slv:"sl", slk:"sk", slo:"sk", est:"et", lav:"lv", lit:"lt", ice:"is", isl:"is", lat:"la", grc:"grc", san:"sa", nep:"ne", swa:"sw", amh:"am", som:"so", mya:"my", bur:"my", khm:"km", lao:"lo", guj:"gu", kan:"kn", mal:"ml", mar:"mr", pan:"pa", yid:"yi", und:null
+};
+
+export function normalizeOpenLibraryLanguage(value) {
+  const raw = String(value ?? "").trim().replace(/^\\/?languages\\//i, "").toLowerCase();
+  if (!raw) return null;
+  if (Object.prototype.hasOwnProperty.call(LANGUAGE_ALIASES, raw)) return LANGUAGE_ALIASES[raw];
+  return /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(raw) ? raw : null;
+}
+
 const NORMALIZE = (value) => String(value ?? "")
   .normalize("NFKD")
   .replace(/\p{Diacritic}/gu, "")
@@ -77,7 +88,6 @@ function classifyOpenLibraryRecordImpl(record = {}) {
   const descriptionTexts = flattenStrings(record.description).map(NORMALIZE);
   const noteTexts = flattenStrings(record.notes).map(NORMALIZE);
   const subjectText = subjectTexts.join(" | ");
-  const titleAndContext = [title, ...descriptionTexts, ...noteTexts].join(" | ");
   const businessCleanedSubjects = subjectText.replace(NON_ACADEMIC_BUSINESS, " ");
   const matches = new Set();
   const evidence = [];

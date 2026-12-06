@@ -401,7 +401,7 @@ export async function scanOpenLibraryDumps(options) {
       unresolvedAuthorKeys: selectedAuthorIds.size,
     },
     output: { editionsPath, worksPath, authorsPath },
-    note: "JSONL keeps Edition, Work and Author records separate and preserves each original payload. No catalogue entities are created. On restart, completed records are retained and deduplicated; gzip streams are replayed from the beginning, so this is data-safe resume rather than byte-offset seeking.",
+    note: "Compact normalized JSONL keeps Edition, Work and Author records separate without duplicating full provider payloads. No catalogue entities are created. On restart, completed records are retained and deduplicated; gzip streams are replayed from the beginning, so this is data-safe resume rather than byte-offset seeking.",
   };
   await rename(editionsTemp, editionsPath);
   await rename(worksTemp, worksPath);

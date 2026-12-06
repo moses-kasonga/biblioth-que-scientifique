@@ -53,3 +53,22 @@ Before execution, verify every batch again. A future executor must:
 7. require an explicit approval switch and a development-only branch allow-list.
 
 No database executor is enabled by this change. A generated plan is not an authorization to execute it.
+
+## Canonical reconciliation of an already-imported pilot
+
+The source-record executor intentionally stores Open Library payloads and defers canonical writes. For a pilot whose editions and Edition–Work links already exist, run the separate, idempotent reconciliation pass:
+
+    node scripts/reconcile-openlibrary-catalogue.mjs
+
+This is a dry-run by default. It reports how many existing Work–Edition records can receive expressions, normalized titles, recognized language links, source subject terms, controlled disciplines and publication types. It reads only Open Library source records already linked to canonical editions and works.
+
+Only after reviewing the dry-run report on the validation branch may the pass be applied:
+
+    NEXUS_IMPORT_ALLOWED_BRANCH_ID=br-lingering-mud-becn8dmd \
+      node scripts/reconcile-openlibrary-catalogue.mjs \
+      --apply --target-branch-id br-lingering-mud-becn8dmd
+
+The script checks the live database name and Neon branch identifier before applying. It is pinned to the non-production branch `br-lingering-mud-becn8dmd`. Its canonical pass is insert-only, uses stable deterministic IDs and `ON CONFLICT DO NOTHING`, and never deletes or rewrites existing rows. Expressions and imported subject concepts are provisional; an unrecognized language is not guessed. ISO language codes not supported by the source-language map remain attached to the raw source payload and produce an expression without a language assignment.
+
+**Scope limitation:** this pass enriches records already materialized as Editions and linked to Works. It does not turn a source-only Open Library import plan into new canonical Works/Expressions/Editions. The bulk planner/executor still marks those canonical proposals as deferred; a future 100,000-record run must not be treated as complete until its canonical proposal executor is implemented and validated separately.
+

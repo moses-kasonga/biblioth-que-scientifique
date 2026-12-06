@@ -129,7 +129,12 @@ function normalizeEdition(row, raw, classification = { status: "selected", scien
     title: String(raw.title ?? "").trim(),
     publisher_names: Array.isArray(raw.publishers) ? raw.publishers.map(String) : [],
     language_codes: languages,
+    // Preserve provider-native language objects for later source-aware reconciliation.
+    languages: languagesRaw,
     raw_language_keys: [...new Set(languagesRaw.map((item) => String(item?.key ?? "").split("/").pop()).filter(Boolean))],
+    lc_classifications: Array.isArray(raw.lc_classifications) ? raw.lc_classifications : [],
+    dewey_decimal_class: Array.isArray(raw.dewey_decimal_class) ? raw.dewey_decimal_class : [],
+    notes: raw.notes ?? null,
     physical_format: String(raw.physical_format ?? "").trim() || null,
     extent_text: raw.pagination ?? (raw.number_of_pages ? String(raw.number_of_pages) + " pages" : null),
     description: typeof raw.description === "string" ? raw.description : (typeof raw.description?.value === "string" ? raw.description.value : null),

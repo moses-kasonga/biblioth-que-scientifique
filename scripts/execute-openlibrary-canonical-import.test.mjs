@@ -113,3 +113,25 @@ test("does not guess one language for multilingual Editions", async () => {
   assert.equal(actual, undeterminedExpressionId);
   assert.equal(calls.some(x => x.includes("INSERT INTO bibliotheque.expression_languages")), false);
 });
+
+test("reads normalized language_codes emitted by the dump scanner", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT payload->>'title'")) {
+        return { rowCount: 1, rows: [{ title: "Physics foundations", languages: ["en"] }] };
+      }
+      if (sql.includes("SELECT 1 FROM bibliotheque.languages")) return { rowCount: 1, rows: [{ ok: 1 }] };
+      if (sql.includes("SELECT 1 FROM bibliotheque.source_record_links")) return { rowCount: 1, rows: [{ ok: 1 }] };
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  await findExpressionForEdition(
+    client,
+    "source-work-id",
+    "source-edition-id",
+    "00000000-0000-5000-8000-000000000004",
+  );
+  assert.ok(calls.some(x => x.sql.includes("INSERT INTO bibliotheque.expression_languages") && x.params[1] === "en"));
+});

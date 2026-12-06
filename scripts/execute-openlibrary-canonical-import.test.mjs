@@ -100,11 +100,11 @@ test("does not guess one language for multilingual Editions", async () => {
       if (sql.includes("SELECT payload->>'title'")) {
         return { rowCount: 1, rows: [{ title: "Parallel text", languages: [{ key: "/languages/eng" }, { key: "/languages/fre" }] }] };
       }
-      if (sql.includes("SELECT DISTINCT srl.expression_id") && sql.includes("expression_languages")) {
-        return { rowCount: 0, rows: [] };
-      }
       if (sql.includes("NOT EXISTS (SELECT 1 FROM bibliotheque.expression_languages")) {
         return { rowCount: 1, rows: [{ expression_id: undeterminedExpressionId }] };
+      }
+      if (sql.includes("SELECT DISTINCT srl.expression_id") && sql.includes("expression_languages")) {
+        return { rowCount: 0, rows: [] };
       }
       return { rowCount: 0, rows: [] };
     },

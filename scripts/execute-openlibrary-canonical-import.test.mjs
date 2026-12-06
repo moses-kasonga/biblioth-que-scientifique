@@ -6,6 +6,7 @@ import {
   mapPhysicalFormat,
   canonicalAgentType,
   ensureEditionExpressionAssociation,
+  findExpressionForEdition,
 } from "./execute-openlibrary-canonical-import.mjs";
 
 test("canonical IDs are deterministic, typed, and branch-pinned", () => {
@@ -64,4 +65,51 @@ test("rejects incomplete Edition–Expression associations", async () => {
     }),
     /Association Edition–Expression incomplète/,
   );
+});
+
+test("creates a language-specific Expression only for one recognized, controlled language", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT payload->>'title'")) {
+        return { rowCount: 1, rows: [{ title: "Introduction to Physics", languages: [{ key: "/languages/eng" }] }] };
+      }
+      if (sql.includes("SELECT 1 FROM bibliotheque.languages")) return { rowCount: 1, rows: [{ ok: 1 }] };
+      if (sql.includes("SELECT 1 FROM bibliotheque.source_record_links")) return { rowCount: 1, rows: [{ ok: 1 }] };
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const expressionId = await findExpressionForEdition(
+    client,
+    "source-work-id",
+    "source-edition-id",
+    "00000000-0000-5000-8000-000000000002",
+  );
+  assert.match(expressionId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.ok(calls.some(x => x.sql.includes("INSERT INTO bibliotheque.expression_languages") && x.params[1] === "en"));
+  assert.ok(calls.some(x => x.sql.includes("INSERT INTO bibliotheque.expression_titles") && x.params[3] === "Introduction to Physics"));
+});
+
+test("does not guess one language for multilingual Editions", async () => {
+  const undeterminedExpressionId = "00000000-0000-5000-8000-000000000099";
+  const calls = [];
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.includes("SELECT payload->>'title'")) {
+        return { rowCount: 1, rows: [{ title: "Parallel text", languages: [{ key: "/languages/eng" }, { key: "/languages/fre" }] }] };
+      }
+      if (sql.includes("SELECT DISTINCT srl.expression_id") && sql.includes("expression_languages")) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (sql.includes("NOT EXISTS (SELECT 1 FROM bibliotheque.expression_languages")) {
+        return { rowCount: 1, rows: [{ expression_id: undeterminedExpressionId }] };
+      }
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  const actual = await findExpressionForEdition(client, "work-source", "edition-source", "work-id");
+  assert.equal(actual, undeterminedExpressionId);
+  assert.equal(calls.some(x => x.includes("INSERT INTO bibliotheque.expression_languages")), false);
 });

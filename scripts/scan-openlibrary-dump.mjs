@@ -157,7 +157,6 @@ function normalizeWork(row, raw) {
     first_publish_year: parsePublicationYear(raw.first_publish_date),
     author_keys: authorKeysFromWork(raw),
     subjects: Array.isArray(raw.subjects) ? raw.subjects.map(String) : [],
-    raw_payload: raw,
   };
 }
 

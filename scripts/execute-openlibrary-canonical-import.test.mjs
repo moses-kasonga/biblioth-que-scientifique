@@ -7,6 +7,7 @@ import {
   canonicalAgentType,
   ensureEditionExpressionAssociation,
   findExpressionForEdition,
+  findLegacyAgentEvidence,
 } from "./execute-openlibrary-canonical-import.mjs";
 
 test("canonical IDs are deterministic, typed, and branch-pinned", () => {
@@ -134,4 +135,21 @@ test("reads normalized language_codes emitted by the dump scanner", async () => 
     "00000000-0000-5000-8000-000000000004",
   );
   assert.ok(calls.some(x => x.sql.includes("INSERT INTO bibliotheque.expression_languages") && x.params[1] === "en"));
+});
+
+test("matches legacy Open Library authors by their source-array sequence", async () => {
+  let captured;
+  const client = {
+    async query(sql, params) {
+      captured = { sql, params };
+      return { rowCount: 1, rows: [{ target_id: "legacy-agent-id" }] };
+    },
+  };
+  const actual = await findLegacyAgentEvidence(client, "openlibrary-source-id", "OL123A");
+  assert.equal(actual, "legacy-agent-id");
+  assert.deepEqual(captured.params, ["openlibrary-source-id", "OL123A"]);
+  assert.match(captured.sql, /WITH ORDINALITY/);
+  assert.match(captured.sql, /wa\.sequence_no=author_ref\.ordinality/);
+  assert.match(captured.sql, /srl\.work_id IS NOT NULL/);
+  assert.match(captured.sql, /wa\.role_code='author'/);
 });

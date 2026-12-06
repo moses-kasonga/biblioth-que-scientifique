@@ -212,7 +212,7 @@ export async function prepareOpenLibraryImport({ inputDir, outDir, maxEditions =
       if (!record.title?.trim()) addReason(reasons, "missing_work_title");
       if (!record.source_record_version || record.source_record_version === "unknown") addReason(reasons, "unknown_source_record_version");
       const authorIds = [...new Set((Array.isArray(record.author_keys) ? record.author_keys : []).filter((id) => ID_PATTERNS.author.test(String(id))))];
-      if (!authorIds.length) addReason(reasons, "work_has_no_author_link");
+      // A Work may be a valid anonymous or unattributed publication; contributor absence is not an automatic rejection.
       if (authorIds.some((authorId) => !authors.has(authorId) || authorConflicts.has(authorId))) addReason(reasons, "unresolved_or_conflicting_author_reference");
       if (reasons.length) stats.worksReviewRequired += 1;
       yield { source_record: record, author_external_ids: authorIds, review_required: reasons.length > 0, review_reasons: reasons };

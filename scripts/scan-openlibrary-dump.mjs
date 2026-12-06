@@ -6,9 +6,8 @@ import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { normalizeIsbn, normalizeLanguage, parsePublicationYear } from "./doab-import-core.mjs";
-
-const SCIENCE_SUBJECT = /(science|scientific|mathemat|math[eé]m|physic|physique|qu[ií]mic|chemistry|biolog|medicine|medical|m[eé]decine|ingenier|engineering|computer science|informatique|informatics|geolog|geoscience|astronom|statistics|statistique|social sciences|sciences sociales|economics|[eé]conomie)/i;
+import { normalizeIsbn, parsePublicationYear } from "./doab-import-core.mjs";
+import { classifyOpenLibraryRecord, normalizeOpenLibraryLanguage } from "./openlibrary-science-classifier.mjs";
 
 function parseArgs(argv) {
   const args = {
@@ -84,29 +83,17 @@ function authorKeysFromWork(raw) {
   ).filter(Boolean))];
 }
 
-function isScientific(record) {
-  const subjects = Array.isArray(record?.subjects) ? record.subjects : [];
-  const textFields = [
-    record?.title,
-    record?.subtitle,
-    record?.description,
-    ...(Array.isArray(record?.notes) ? record.notes : [record?.notes]),
-    ...subjects,
-    record?.lc_classifications,
-    record?.dewey_decimal_class,
-  ];
-  const searchable = textFields.flat(Infinity).filter(Boolean).map(String);
-  return searchable.some((value) => SCIENCE_SUBJECT.test(value));
-}
-
 function classifyEdition(record, year, fromYear, toYear) {
-  if (year && (year < fromYear || year > toYear)) return "outside_year_window";
-  if (!isScientific(record)) return "non_scientific";
-  if (!year) return "review_missing_year";
-  return "selected";
+  if (year && (year < fromYear || year > toYear)) {
+    return { status: "outside_year_window", science: null };
+  }
+  const science = classifyOpenLibraryRecord(record);
+  if (!science.qualified) return { status: "non_scientific", science };
+  if (!year) return { status: "review_missing_year", science };
+  return { status: "selected", science };
 }
 
-function normalizeEdition(row, raw, classification = "selected") {
+function normalizeEdition(row, raw, classification = { status: "selected", science: null }) {
   const editionId = keyId(row.key, "M");
   const year = parsePublicationYear(raw.publish_date);
   const subjects = Array.isArray(raw.subjects) ? raw.subjects.map(String) : [];
@@ -118,7 +105,7 @@ function normalizeEdition(row, raw, classification = "selected") {
   const languagesRaw = Array.isArray(raw.languages) ? raw.languages : [];
   const languages = [...new Set(
     languagesRaw
-      .map((item) => normalizeLanguage(String(item?.key ?? "").split("/").pop()))
+      .map((item) => normalizeOpenLibraryLanguage(String(item?.key ?? "").split("/").pop()))
       .filter(Boolean)
   )];
   const isbnRaw = [
@@ -391,7 +378,7 @@ export async function scanOpenLibraryDumps(options) {
       toYear,
       maxEditions,
       skipMatching,
-      selectionRule: "title, subtitle, description, notes, subjects and classification fields are searched; missing publication years are retained for review, not asserted to be in-range",
+      selectionRule: "high-specificity subject, Dewey and Library of Congress evidence; strict discipline-specific title fallback; administrative ephemera, fiction/folklore-only titles, and alternative/consumer-health-only records excluded; missing publication years retained for review",
       resumeMode: "append-only JSONL recovery with external-ID deduplication; compressed input is replayed from the beginning to rebuild stream position",
     },
     editions: editionStats,

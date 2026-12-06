@@ -85,14 +85,14 @@ export async function GET(request: Request) {
             JOIN bibliotheque.editions e ON e.edition_id = ew.edition_id
             WHERE ew.work_id = w.work_id),
            w.creation_year_from
-         ) AS publication_year_from,
+         ) AS creation_year_from,
          COALESCE(
            (SELECT max(e.publication_year_to)
             FROM bibliotheque.edition_works ew
             JOIN bibliotheque.editions e ON e.edition_id = ew.edition_id
             WHERE ew.work_id = w.work_id),
            w.creation_year_to
-         ) AS publication_year_to,
+         ) AS creation_year_to,
          COALESCE(
            (
              SELECT jsonb_agg(jsonb_build_object(
@@ -104,6 +104,18 @@ export async function GET(request: Request) {
              JOIN bibliotheque.work_expressions we
                ON we.expression_id = et.expression_id
              WHERE we.work_id = w.work_id
+           ),
+           (
+             SELECT jsonb_agg(jsonb_build_object(
+               'title', e.title_statement,
+               'language', NULL::text,
+               'preferred', true
+             ) ORDER BY e.publication_year_from NULLS LAST, e.edition_id)
+             FROM bibliotheque.edition_works ew
+             JOIN bibliotheque.editions e
+               ON e.edition_id = ew.edition_id
+             WHERE ew.work_id = w.work_id
+               AND NULLIF(BTRIM(e.title_statement), '') IS NOT NULL
            ),
            '[]'::jsonb
          ) AS titles,
@@ -148,6 +160,13 @@ export async function GET(request: Request) {
                ON we.expression_id = et.expression_id
              WHERE we.work_id = w.work_id
                AND et.title_text ILIKE '%' || $2 || '%'
+           )
+           OR EXISTS (
+             SELECT 1
+             FROM bibliotheque.edition_works ew
+             JOIN bibliotheque.editions e ON e.edition_id = ew.edition_id
+             WHERE ew.work_id = w.work_id
+               AND e.title_statement ILIKE '%' || $2 || '%'
            )
            OR EXISTS (
              SELECT 1

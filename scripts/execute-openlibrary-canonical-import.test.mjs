@@ -5,6 +5,7 @@ import {
   stableCanonicalId,
   mapPhysicalFormat,
   canonicalAgentType,
+  ensureEditionExpressionAssociation,
 } from "./execute-openlibrary-canonical-import.mjs";
 
 test("canonical IDs are deterministic, typed, and branch-pinned", () => {
@@ -33,4 +34,34 @@ test("maps Open Library author entity types conservatively", () => {
   assert.equal(canonicalAgentType({ key: "/type/organization" }), "corporate_body");
   assert.equal(canonicalAgentType("family"), "family");
   assert.equal(canonicalAgentType("unexpected"), "other");
+});
+
+test("creates idempotent Edition–Expression association and verifies the link", async () => {
+  const statements = [];
+  const client = {
+    async query(sql, params) {
+      statements.push({ sql, params });
+      return sql.startsWith("SELECT") ? { rowCount: 1, rows: [{ ok: 1 }] } : { rowCount: 1, rows: [] };
+    },
+  };
+  await ensureEditionExpressionAssociation(client, {
+    editionId: "00000000-0000-5000-8000-000000000001",
+    workId: "00000000-0000-5000-8000-000000000002",
+    expressionId: "00000000-0000-5000-8000-000000000003",
+  });
+  assert.equal(statements.length, 2);
+  assert.match(statements[0].sql, /INSERT INTO bibliotheque\.edition_expressions/);
+  assert.match(statements[0].sql, /ON CONFLICT \(edition_id,work_id,expression_id\) DO NOTHING/);
+  assert.match(statements[1].sql, /SELECT 1 FROM bibliotheque\.edition_expressions/);
+});
+
+test("rejects incomplete Edition–Expression associations", async () => {
+  await assert.rejects(
+    () => ensureEditionExpressionAssociation({ query: async () => ({ rowCount: 1 }) }, {
+      editionId: "00000000-0000-5000-8000-000000000001",
+      workId: null,
+      expressionId: "00000000-0000-5000-8000-000000000003",
+    }),
+    /Association Edition–Expression incomplète/,
+  );
 });

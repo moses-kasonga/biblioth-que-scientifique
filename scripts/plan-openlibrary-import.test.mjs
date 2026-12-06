@@ -13,7 +13,7 @@ async function fixture(dir) {
   await mkdir(dir, { recursive: true });
   const rows = {
     editions: line({ source_record: { source_code:"openlibrary",record_type:"edition",external_record_id:"OL100M",source_record_version:"7",title:"Physics",publication_year:1920,publisher_names:["Press"],language_codes:["en"],isbn_identifiers:[{sourceValue:"0-306-40615-2",normalizedValue:"0306406152"}],raw_payload:{title:"Physics"} },work_external_ids:["OL10W"],review_required:false,review_reasons:[] }) +
-      line({ source_record:{source_code:"openlibrary",record_type:"edition",external_record_id:"OL101M",source_record_version:"2",title:"Unresolved",publication_year:1930,raw_payload:{title:"Unresolved"}},work_external_ids:["OL404W"],review_required:true,review_reasons:["unresolved_or_conflicting_work_reference"] }),
+      line({ source_record:{source_code:"openlibrary",record_type:"edition",external_record_id:"OL101M",source_record_version:"2",title:"Unresolved",publication_year:1930,isbn_identifiers:[{sourceValue:"0306406152",normalizedValue:"0306406152"}],raw_payload:{title:"Unresolved"}},work_external_ids:["OL404W"],review_required:true,review_reasons:["unresolved_or_conflicting_work_reference"] }),
     works: line({ source_record:{source_code:"openlibrary",record_type:"work",external_record_id:"OL10W",source_record_version:"4",title:"Physics work",first_publish_year:1919,subjects:["Physics"],raw_payload:{title:"Physics work"}},author_external_ids:["OL1A"],review_required:false,review_reasons:[] }),
     authors: line({ source_record:{source_code:"openlibrary",record_type:"author",external_record_id:"OL1A",source_record_version:"3",preferred_name:"Ada Author",alternate_names:["A. Author"],entity_type:"person",remote_ids:{viaf:"123"},raw_payload:{name:"Ada Author"}},review_required:false,review_reasons:[] }),
     relationships: line({from_type:"edition",from_id:"OL100M",to_type:"work",to_id:"OL10W",relation:"edition_works",content_role:"main",resolved:true,review_required:false}) +
@@ -57,7 +57,9 @@ test("plans schema-aware, ordered batches and validates all guards",async()=>{
   const edition=ops.find(x=>x.operation_type==="propose_edition");
   assert.equal(edition.data.edition.edition_type,"other");
   assert.equal(edition.data.identifiers[0].scheme_code,"olid");
-  assert.ok(edition.data.identifiers.some(x=>x.scheme_code==="isbn"));
+  assert.equal(edition.data.identifiers.some(x=>x.scheme_code==="isbn"),false);
+  assert.equal(manifest.counts.ambiguous_isbn_values_excluded,1);
+  assert.deepEqual(manifest.quality.ambiguous_isbn_values_excluded,["0306406152"]);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 

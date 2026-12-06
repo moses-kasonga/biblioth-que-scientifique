@@ -292,7 +292,7 @@ export async function ensureEditionExpressionAssociation(client, { editionId, wo
   }
 }
 
-async function findExpressionForEdition(client, workSourceRecordId, editionSourceRecordId, workId) {
+export async function findExpressionForEdition(client, workSourceRecordId, editionSourceRecordId, workId) {
   const edition = await client.query(
     "SELECT payload->>'title' AS title, payload->'languages' AS languages FROM bibliotheque.source_records WHERE source_record_id=$1",
     [editionSourceRecordId],

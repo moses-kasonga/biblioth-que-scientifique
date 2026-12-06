@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { verifyOpenLibraryPackage } from "./verify-openlibrary-package.mjs";
 import { verifyOpenLibraryImportPlan } from "./verify-openlibrary-import-plan.mjs";
+import { normalizeOpenLibraryLanguage } from "./openlibrary-science-classifier.mjs";
 
 const { Pool } = pg;
 export const EXPECTED_BRANCH = "br-lingering-mud-becn8dmd";
@@ -291,6 +292,44 @@ export async function ensureEditionExpressionAssociation(client, { editionId, wo
   }
 }
 
+async function findExpressionForEdition(client, workSourceRecordId, editionSourceRecordId, workId) {
+  const edition = await client.query(
+    "SELECT payload->'languages' AS languages FROM bibliotheque.source_records WHERE source_record_id=$1",
+    [editionSourceRecordId],
+  );
+  const rawLanguages = Array.isArray(edition.rows[0]?.languages) ? edition.rows[0].languages : [];
+  const languageCodes = [...new Set(rawLanguages
+    .map((item) => normalizeOpenLibraryLanguage(String(item?.key ?? "").split("/").pop()))
+    .filter(Boolean))];
+
+  if (languageCodes.length) {
+    const matching = await client.query(
+      "SELECT DISTINCT srl.expression_id FROM bibliotheque.source_record_links srl JOIN bibliotheque.expression_languages el USING(expression_id) JOIN bibliotheque.work_expressions we ON we.expression_id=srl.expression_id AND we.work_id=$2 WHERE srl.source_record_id=$1 AND el.language_code=ANY($3::text[])",
+      [workSourceRecordId, workId, languageCodes],
+    );
+    if (matching.rowCount === 1) return matching.rows[0].expression_id;
+    if (matching.rowCount > 1) {
+      throw new Error("Plusieurs expressions correspondent aux langues de cette Edition; revue requise.");
+    }
+  }
+
+  const undetermined = await client.query(
+    "SELECT DISTINCT srl.expression_id FROM bibliotheque.source_record_links srl JOIN bibliotheque.work_expressions we ON we.expression_id=srl.expression_id AND we.work_id=$2 WHERE srl.source_record_id=$1 AND NOT EXISTS (SELECT 1 FROM bibliotheque.expression_languages el WHERE el.expression_id=srl.expression_id)",
+    [workSourceRecordId, workId],
+  );
+  if (undetermined.rowCount === 1) return undetermined.rows[0].expression_id;
+  if (undetermined.rowCount > 1) {
+    throw new Error("Plusieurs expressions sans langue sont liées à ce Work; revue requise.");
+  }
+
+  const all = await client.query(
+    "SELECT DISTINCT srl.expression_id FROM bibliotheque.source_record_links srl JOIN bibliotheque.work_expressions we ON we.expression_id=srl.expression_id AND we.work_id=$2 WHERE srl.source_record_id=$1",
+    [workSourceRecordId, workId],
+  );
+  if (all.rowCount === 1) return all.rows[0].expression_id;
+  throw new Error("Expression canonique introuvable ou ambiguë pour l'Edition.");
+}
+
 async function ensureEdition(client, operation, sourceSystemId) {
   const identity = operation.identity;
   const sourceRecordId = await getSourceRecordId(client, identity, sourceSystemId);
@@ -414,7 +453,7 @@ async function processOperation(client, operation, sourceSystemId, jobId, totals
           "INSERT INTO bibliotheque.edition_works (edition_id,work_id,content_role,sequence_no) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
           [editionId, workId, operation.data.content_role, operation.data.sequence_no],
         );
-        const expressionId = await findLinkedTarget(client, toSourceId, "expression_id");
+        const expressionId = await findExpressionForEdition(client, toSourceId, fromSourceId, workId);
         if (!expressionId) throw new Error("Expression canonique absente pour le Work lié à cette Edition.");
         await ensureEditionExpressionAssociation(client, { editionId, workId, expressionId });
         await insertSourceLink(client, fromSourceId, "expression_id", expressionId);
@@ -483,7 +522,7 @@ export async function runOpenLibraryCanonicalImport(args) {
     source_records_created: 0, source_records_unchanged: 0, review_required: 0,
     agents_processed: 0, works_processed: 0, editions_processed: 0,
     source_links_processed: 0, edition_work_links: 0, work_agent_links: 0, edition_expression_links: 0,
-    relationships_deferred_for_review: 0, edition_expression_links: 0, batches_committed: 0,
+    relationships_deferred_for_review: 0, batches_committed: 0,
   };
   try {
     const identity = await pool.query(

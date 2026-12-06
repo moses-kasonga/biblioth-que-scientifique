@@ -294,12 +294,12 @@ export async function ensureEditionExpressionAssociation(client, { editionId, wo
 
 export async function findExpressionForEdition(client, workSourceRecordId, editionSourceRecordId, workId) {
   const edition = await client.query(
-    "SELECT payload->>'title' AS title, payload->'languages' AS languages FROM bibliotheque.source_records WHERE source_record_id=$1",
+    "SELECT payload->>'title' AS title, COALESCE(payload->'language_codes',payload->'languages',payload->'raw_payload'->'languages') AS languages FROM bibliotheque.source_records WHERE source_record_id=$1",
     [editionSourceRecordId],
   );
   const rawLanguages = Array.isArray(edition.rows[0]?.languages) ? edition.rows[0].languages : [];
   const languageCodes = [...new Set(rawLanguages
-    .map((item) => normalizeOpenLibraryLanguage(String(item?.key ?? "").split("/").pop()))
+    .map((item) => normalizeOpenLibraryLanguage(typeof item === "string" ? item : String(item?.key ?? "").split("/").pop()))
     .filter(Boolean))];
 
   // Create a language-specific Expression only when one unambiguous language exists

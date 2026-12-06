@@ -29,7 +29,7 @@ const copy = {
     p3: "Un accès aux documents déterminé par leurs droits et leurs conditions de consultation.",
     status: "Socle documentaire connecté", 
     statusText:
-      "Le schéma documentaire est déployé sur l’environnement de développement Neon. Le premier lot de notices réelles sera importé après validation des contrôles de qualité et de provenance.",
+      "Le lot pilote est chargé dans la branche de validation Neon : 3 137 œuvres et 3 664 éditions. Ces données restent isolées de la Production jusqu’à validation complète de leur qualité et de leur provenance.",
     statusTag: "FONDATIONS",
     footerCopyright: "Nexus Science · Bibliothèque Scientifique",
     footer: "Un projet de Nexus Science conçu pour grandir, sans frontières linguistiques."
@@ -58,7 +58,7 @@ const copy = {
     p3: "Access governed by each resource’s rights and consultation conditions.",
     status: "Documentary foundation connected", 
     statusText:
-      "The documentary schema is deployed to the Neon development environment. The first real record batch will be imported after quality and provenance checks are approved.",
+      "The pilot batch is loaded in the Neon validation branch: 3,137 works and 3,664 editions. These records remain isolated from Production until their quality and provenance checks are complete.",
     statusTag: "FOUNDATION",
     footerCopyright: "Nexus Science · Scientific Library",
     footer: "A Nexus Science project designed to grow, across language borders."
@@ -87,7 +87,7 @@ const copy = {
     p3: "El acceso a los documentos depende de sus derechos y de sus condiciones de consulta.",
     status: "Base documental conectada", 
     statusText:
-      "El esquema documental está desplegado en el entorno de desarrollo de Neon. El primer lote de registros reales se importará tras validar la calidad y la procedencia.",
+      "El lote piloto está cargado en la rama de validación de Neon: 3.137 obras y 3.664 ediciones. Estos datos permanecen aislados de Producción hasta completar los controles de calidad y procedencia.",
     statusTag: "FUNDAMENTOS",
     footerCopyright: "Nexus Science · Biblioteca Científica",
     footer: "Un proyecto de Nexus Science diseñado para crecer, sin fronteras lingüísticas."
@@ -116,7 +116,7 @@ const copy = {
     p3: "O acesso aos documentos é determinado pelos respetivos direitos e condições de consulta.",
     status: "Base documental ligada", 
     statusText:
-      "O esquema documental está implantado no ambiente de desenvolvimento Neon. O primeiro lote de registos reais será importado após a validação da qualidade e da proveniência.",
+      "O lote-piloto está carregado na branch de validação do Neon: 3.137 obras e 3.664 edições. Estes dados permanecem isolados da Produção até à conclusão dos controlos de qualidade e proveniência.",
     statusTag: "ESTRUTURA",
     footerCopyright: "Nexus Science · Biblioteca Científica",
     footer: "Um projeto da Nexus Science concebido para crescer, sem fronteiras linguísticas."

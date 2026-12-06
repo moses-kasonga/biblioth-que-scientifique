@@ -3,7 +3,7 @@ const LANGUAGE_ALIASES = {
 };
 
 export function normalizeOpenLibraryLanguage(value) {
-  const raw = String(value ?? "").trim().replace(/^\\/?languages\\//i, "").toLowerCase();
+  const raw = String(value ?? "").trim().replace(/^\/?languages\//i, "").toLowerCase();
   if (!raw) return null;
   if (Object.prototype.hasOwnProperty.call(LANGUAGE_ALIASES, raw)) return LANGUAGE_ALIASES[raw];
   return /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(raw) ? raw : null;

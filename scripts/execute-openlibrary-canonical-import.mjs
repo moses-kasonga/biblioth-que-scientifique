@@ -414,6 +414,15 @@ async function ensureEdition(client, operation, sourceSystemId) {
       "INSERT INTO bibliotheque.bibliographic_identifiers (scheme_code,identifier_value,normalized_value,edition_id,is_preferred) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (scheme_code,normalized_value) DO NOTHING",
       [scheme, value, normalized, editionId, identifier.is_preferred === true],
     );
+    if (scheme === "isbn") {
+      const linked = await client.query(
+        "SELECT edition_id,work_id FROM bibliotheque.bibliographic_identifiers WHERE scheme_code=$1 AND normalized_value=$2",
+        [scheme, normalized],
+      );
+      if (linked.rowCount !== 1 || linked.rows[0].edition_id !== editionId || linked.rows[0].work_id !== null) {
+        throw new Error("ISBN déjà associé à une autre entité; import interrompu pour revue manuelle: " + normalized);
+      }
+    }
   }
   await insertOlid(client, identity, "edition_id", editionId);
   await insertSourceLink(client, sourceRecordId, "edition_id", editionId);

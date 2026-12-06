@@ -142,7 +142,6 @@ function normalizeEdition(row, raw, classification = { status: "selected", scien
     work_keys: workKeys,
     isbn_identifiers: isbnIdentifiers,
     subjects,
-    raw_payload: raw,
   };
 }
 
@@ -156,7 +155,6 @@ function normalizeWork(row, raw) {
     title: String(raw.title ?? "").trim(),
     description: typeof raw.description === "string" ? raw.description : (typeof raw.description?.value === "string" ? raw.description.value : null),
     first_publish_year: parsePublicationYear(raw.first_publish_date),
-    authors: Array.isArray(raw.authors) ? raw.authors : [],
     author_keys: authorKeysFromWork(raw),
     subjects: Array.isArray(raw.subjects) ? raw.subjects.map(String) : [],
     raw_payload: raw,
@@ -360,7 +358,6 @@ export async function scanOpenLibraryDumps(options) {
           death_date: String(raw.death_date ?? "").trim() || null,
           entity_type: String(raw.entity_type?.key ?? raw.entity_type ?? "").trim() || "person",
           remote_ids: raw.remote_ids && typeof raw.remote_ids === "object" ? raw.remote_ids : {},
-          raw_payload: raw,
         };
         if (!authorRecord.preferred_name) authorStats.missingName += 1;
         await writeJsonLine(authorStream, authorRecord);

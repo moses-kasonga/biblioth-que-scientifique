@@ -292,7 +292,9 @@ export async function scanOpenLibraryDumps(options) {
       if (editionIds.has(normalized.external_record_id)) continue;
 
       if (!normalized.work_keys.length) editionStats.withoutWorkLink += 1;
-      for (const workId of normalized.work_keys) selectedWorkIds.add(workId);
+      for (const workId of normalized.work_keys) {
+        if (!workIds.has(workId)) selectedWorkIds.add(workId);
+      }
       for (const language of normalized.language_codes) {
         editionStats.languages[language] = (editionStats.languages[language] || 0) + 1;
       }
@@ -322,7 +324,9 @@ export async function scanOpenLibraryDumps(options) {
         catch { workStats.malformed += 1; continue; }
         const normalized = normalizeWork(row, raw);
         if (!normalized.title) workStats.missingTitle += 1;
-        for (const authorId of normalized.author_keys) selectedAuthorIds.add(authorId);
+        for (const authorId of normalized.author_keys) {
+          if (!authorIds.has(authorId)) selectedAuthorIds.add(authorId);
+        }
         await writeJsonLine(workStream, normalized);
         workIds.add(id);
         selectedWorkIds.delete(id);

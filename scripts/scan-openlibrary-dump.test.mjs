@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -150,6 +150,103 @@ test("streams edition and work dumps into separate JSONL files", async () => {
     assert.equal(resumed.linkedAuthors.unresolvedAuthorKeys, 0);
     const resumedEditions = (await readFile(resumed.output.editionsPath, "utf8")).trim().split("\n").map(JSON.parse);
     assert.equal(new Set(resumedEditions.map((record) => record.external_record_id)).size, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("resumes partial records without re-counting already persisted works or authors as unresolved", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "openlibrary-partial-resume-"));
+  try {
+    const editionsPath = join(dir, "editions.txt.gz");
+    const worksPath = join(dir, "works.txt.gz");
+    const authorsPath = join(dir, "authors.txt.gz");
+    const outDir = join(dir, "out");
+
+    const editions = [
+      row("/type/edition", "/books/OL100M", 1, "2026-11-01T00:00:00.000000", {
+        title: "Physics primer", publish_date: "1901", subjects: ["Physics"],
+        works: [{ key: "/works/OL10W" }],
+      }),
+      row("/type/edition", "/books/OL104M", 1, "2026-11-02T00:00:00.000000", {
+        title: "Quantum physics", publish_date: "1902", subjects: ["Physics"],
+        works: [{ key: "/works/OL14W" }],
+      }),
+      row("/type/edition", "/books/OL105M", 1, "2026-11-03T00:00:00.000000", {
+        title: "Physics reference", publish_date: "1903", subjects: ["Physics"],
+        works: [{ key: "/works/OL10W" }],
+      }),
+    ];
+    const works = [
+      row("/type/work", "/works/OL10W", 1, "2026-11-04T00:00:00.000000", {
+        title: "Existing physics work",
+        authors: [{ author: { key: "/authors/OL1A" } }],
+      }),
+      row("/type/work", "/works/OL14W", 1, "2026-11-05T00:00:00.000000", {
+        title: "Quantum physics work",
+        authors: [{ author: { key: "/authors/OL1A" } }],
+      }),
+    ];
+    const authors = [
+      row("/type/author", "/authors/OL1A", 1, "2026-11-06T00:00:00.000000", {
+        name: "Existing author",
+      }),
+    ];
+    await writeFile(editionsPath, gzipSync(editions.join("\n") + "\n"));
+    await writeFile(worksPath, gzipSync(works.join("\n") + "\n"));
+    await writeFile(authorsPath, gzipSync(authors.join("\n") + "\n"));
+
+    await mkdir(outDir, { recursive: true });
+    const inputFingerprints = {};
+    for (const [label, path] of Object.entries({ editions: editionsPath, works: worksPath, authors: authorsPath })) {
+      const info = await stat(path);
+      inputFingerprints[label] = { path, size: info.size, mtimeMs: info.mtimeMs };
+    }
+    await writeFile(join(outDir, "openlibrary-dump-scan-resume.json"), JSON.stringify({
+      inputFingerprints, fromYear: 1720, toYear: 2026, maxEditions: 100, skipMatching: 0,
+    }));
+    await writeFile(join(outDir, "openlibrary-editions.jsonl.partial"), JSON.stringify({
+      external_record_id: "OL100M",
+      work_keys: ["OL10W"],
+      isbn_identifiers: [],
+      language_codes: [],
+      selection_status: "selected",
+    }) + "\n");
+    await writeFile(join(outDir, "openlibrary-works.jsonl.partial"), JSON.stringify({
+      external_record_id: "OL10W",
+      author_keys: ["OL1A"],
+      title: "Existing physics work",
+    }) + "\n");
+    await writeFile(join(outDir, "openlibrary-authors.jsonl.partial"), JSON.stringify({
+      external_record_id: "OL1A",
+      preferred_name: "Existing author",
+    }) + "\n");
+
+    const report = await scanOpenLibraryDumps({
+      editions: editionsPath,
+      works: worksPath,
+      authors: authorsPath,
+      fromYear: 1720,
+      toYear: 2026,
+      maxEditions: 100,
+      skipMatching: 0,
+      outDir,
+    });
+
+    assert.equal(report.editions.selected, 3);
+    assert.equal(report.editions.resumed, 1);
+    assert.equal(report.linkedWorks.selected, 2);
+    assert.equal(report.linkedWorks.unresolvedWorkKeys, 0);
+    assert.equal(report.linkedAuthors.selected, 1);
+    assert.equal(report.linkedAuthors.unresolvedAuthorKeys, 0);
+
+    const resumedEditions = (await readFile(report.output.editionsPath, "utf8")).trim().split("\n").map(JSON.parse);
+    const resumedWorks = (await readFile(report.output.worksPath, "utf8")).trim().split("\n").map(JSON.parse);
+    const resumedAuthors = (await readFile(report.output.authorsPath, "utf8")).trim().split("\n").map(JSON.parse);
+    assert.deepEqual(resumedEditions.map((record) => record.external_record_id), ["OL100M", "OL104M", "OL105M"]);
+    assert.deepEqual(resumedWorks.map((record) => record.external_record_id), ["OL10W", "OL14W"]);
+    assert.deepEqual(resumedAuthors.map((record) => record.external_record_id), ["OL1A"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

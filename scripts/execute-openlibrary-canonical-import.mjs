@@ -320,7 +320,7 @@ async function findExpressionForEdition(client, workSourceRecordId, editionSourc
         "INSERT INTO bibliotheque.expression_languages (expression_id,language_code,is_primary,language_role) VALUES ($1,$2,true,'content') ON CONFLICT (expression_id,language_code) DO NOTHING",
         [expressionId, languageCode],
       );
-      const title = String(edition.rows[0]?.title ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ");
+      const title = String(edition.rows[0]?.title ?? "").normalize("NFKC").trim().replace(/\s+/g, " ");
       const normalized = title.toLocaleLowerCase("en");
       if (title && normalized) {
         const titleId = rawMd5Uuid("openlibrary-title-v1:" + expressionId + ":" + normalized);

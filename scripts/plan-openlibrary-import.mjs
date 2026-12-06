@@ -202,16 +202,16 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
       }
       return {
         edition: {
-          edition_type: "other",
+          edition_type: canonicalEditionType(r.physical_format),
           title_statement: title,
           edition_statement: null,
           publication_place_text: null,
           publication_year_from: year,
           publication_year_to: year,
           publication_date_display: year ? String(year) : null,
-          extent_text: null,
+          extent_text: r.extent_text ?? null,
           physical_details: null,
-          format_note: null,
+          format_note: r.physical_format ?? null,
           record_status: "provisional",
         },
         identifiers,

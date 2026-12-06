@@ -106,6 +106,14 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
   const paths = Object.fromEntries(["editions", "works", "authors", "relationships"].map((k) => [k, resolve(input, sourceManifest.outputs[k].file)]));
   const review = { editions: new Set(), works: new Set(), authors: new Set() };
   const identities = { editions: new Map(), works: new Map(), authors: new Map() };
+  const isbnFrequency = new Map();
+  for await (const item of rows(paths.editions)) {
+    for (const isbn of Array.isArray(item.source_record.isbn_identifiers) ? item.source_record.isbn_identifiers : []) {
+      const normalized = String(isbn?.normalizedValue ?? "").replace(/[\\s-]/g, "").toUpperCase();
+      if (normalized) isbnFrequency.set(normalized, (isbnFrequency.get(normalized) ?? 0) + 1);
+    }
+  }
+  const ambiguousIsbnValues = [...isbnFrequency].filter(([, count]) => count > 1).map(([value]) => value).sort();
 
   for (const kind of ["editions", "works", "authors"]) {
     for await (const item of rows(paths[kind])) {
@@ -198,7 +206,10 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
       const year = Number.isInteger(r.publication_year) ? r.publication_year : null;
       const identifiers = [{ scheme_code: "olid", identifier_value: r.external_record_id, normalized_value: String(r.external_record_id).toUpperCase(), is_preferred: false }];
       for (const item of Array.isArray(r.isbn_identifiers) ? r.isbn_identifiers : []) {
-        if (item?.normalizedValue) identifiers.push({ scheme_code: "isbn", identifier_value: String(item.sourceValue ?? item.normalizedValue), normalized_value: String(item.normalizedValue).replace(/[\s-]/g, "").toUpperCase(), is_preferred: false });
+        const normalized = String(item?.normalizedValue ?? "").replace(/[\\s-]/g, "").toUpperCase();
+        if (normalized && isbnFrequency.get(normalized) === 1) {
+          identifiers.push({ scheme_code: "isbn", identifier_value: String(item.sourceValue ?? item.normalizedValue), normalized_value: normalized, is_preferred: false });
+        }
       }
       return {
         edition: {
@@ -343,7 +354,8 @@ export async function planOpenLibraryImport({ packageDir, outDir, batchSize = 50
       unresolved_or_review_blocked_links_are_deferred: true,
       inferred_relationship_order_requires_review: true,
     },
-    counts,
+    counts: { ...counts, ambiguous_isbn_values_excluded: ambiguousIsbnValues.length },
+    quality: { ambiguous_isbn_values_excluded: ambiguousIsbnValues },
     batches,
   };
   await atomicWrite(resolve(output, "plan-manifest.json"), JSON.stringify(planManifest, null, 2) + "\n");

@@ -18,10 +18,16 @@ test("preparation uses temporary staging tables only", () => {
   }
   assert.ok(SETUP_STATEMENTS.some((statement) => statement.includes("tmp_ol_record_langs")));
   assert.ok(SETUP_STATEMENTS.some((statement) => statement.includes("tmp_ol_work_disciplines")));
+  assert.ok(SETUP_STATEMENTS.some((statement) => statement.includes("tmp_ol_edition_expression_candidates")));
+  assert.ok(SETUP_STATEMENTS.some((statement) => statement.includes("tmp_ol_edition_olid_candidates")));
+  assert.ok(SETUP_STATEMENTS.some((statement) => statement.includes("tmp_ol_work_olid_candidates")));
 });
 
 test("canonical reconciliation is insert-only and idempotent", () => {
-  assert.ok(APPLY_STATEMENTS.length >= 10);
+  assert.ok(APPLY_STATEMENTS.length >= 15);
+  assert.ok(APPLY_STATEMENTS.some((statement) => statement.includes("bibliotheque.edition_expressions")));
+  assert.ok(APPLY_STATEMENTS.some((statement) => statement.includes("normalized_value, edition_id")));
+  assert.ok(APPLY_STATEMENTS.some((statement) => statement.includes("normalized_value, work_id")));
   for (const statement of APPLY_STATEMENTS) {
     assert.match(statement, /INSERT INTO bibliotheque\./i);
     assert.match(statement, /ON CONFLICT/i);
@@ -37,6 +43,9 @@ test("preview exposes coverage metrics before writes", () => {
     "subject_observations",
     "scientifically_classified_works",
     "publication_type_assignments",
+    "edition_expression_candidates",
+    "edition_olid_candidates",
+    "work_olid_candidates",
   ]) {
     assert.ok(PREVIEW_SQL.includes(column));
   }

@@ -40,6 +40,24 @@ export const SETUP_STATEMENTS = [
     " substr(md5('openlibrary-expression-v1:' || work_id::text || ':' || COALESCE(language_code,'und')),17,4) || '-' || " +
     " substr(md5('openlibrary-expression-v1:' || work_id::text || ':' || COALESCE(language_code,'und')),21,12))::uuid AS expression_id " +
     "FROM ranked",
+  "CREATE TEMP TABLE tmp_ol_edition_expression_candidates ON COMMIT DROP AS " +
+    "SELECT DISTINCT s.edition_id, s.work_id, wl.expression_id " +
+    "FROM tmp_ol_source_work s " +
+    "JOIN tmp_ol_record_langs rl ON rl.source_record_id=s.source_record_id AND rl.work_id=s.work_id " +
+    "JOIN tmp_ol_work_langs wl ON wl.work_id=rl.work_id AND wl.language_code IS NOT DISTINCT FROM rl.language_code",
+  "CREATE TEMP TABLE tmp_ol_edition_olid_candidates ON COMMIT DROP AS " +
+    "SELECT DISTINCT edition_id, upper(regexp_replace(COALESCE(payload->>'key',external_record_id), '^/books/', '')) AS olid " +
+    "FROM tmp_ol_source_work " +
+    "WHERE upper(regexp_replace(COALESCE(payload->>'key',external_record_id), '^/books/', '')) ~ '^OL[0-9]+M$'",
+  "CREATE TEMP TABLE tmp_ol_work_olid_candidates ON COMMIT DROP AS " +
+    "WITH source_work_keys AS (" +
+    " SELECT s.work_id, upper(regexp_replace(COALESCE(work_ref->>'key',''), '^/works/', '')) AS olid " +
+    " FROM tmp_ol_source_work s " +
+    " CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.payload->'works')='array' THEN s.payload->'works' ELSE '[]'::jsonb END) work_ref" +
+    "), unique_work_keys AS (" +
+    " SELECT work_id, min(olid) AS olid FROM source_work_keys " +
+    " WHERE olid ~ '^OL[0-9]+W$' GROUP BY work_id HAVING count(DISTINCT olid)=1" +
+    ") SELECT work_id, olid FROM unique_work_keys",
   "CREATE TEMP TABLE tmp_ol_subjects ON COMMIT DROP AS " +
     "WITH raw_terms AS (" +
     " SELECT s.source_record_id, s.work_id, term.value AS label, term.ordinality::integer AS sequence_no, " +
@@ -130,16 +148,15 @@ export const APPLY_STATEMENTS = [
     "expression_id, language_code, CASE WHEN seq=1 THEN 'preferred' ELSE 'variant' END, title_text, normalized_title, (seq=1), seq::integer FROM ranked " +
     "ON CONFLICT (expression_title_id) DO NOTHING",
   "INSERT INTO bibliotheque.edition_expressions (edition_id, work_id, expression_id) " +
-    "SELECT DISTINCT s.edition_id, s.work_id, wl.expression_id " +
-    "FROM tmp_ol_source_work s " +
-    "JOIN tmp_ol_record_langs rl ON rl.source_record_id=s.source_record_id AND rl.work_id=s.work_id " +
-    "JOIN tmp_ol_work_langs wl ON wl.work_id=rl.work_id AND wl.language_code IS NOT DISTINCT FROM rl.language_code " +
+    "SELECT edition_id, work_id, expression_id FROM tmp_ol_edition_expression_candidates " +
     "ON CONFLICT DO NOTHING",
-  "WITH edition_ids AS (" +
-    " SELECT DISTINCT edition_id, upper(regexp_replace(COALESCE(payload->>'key', external_record_id), '^/books/', '')) AS olid " +
-    " FROM tmp_ol_source_work" +
-    ") INSERT INTO bibliotheque.bibliographic_identifiers (scheme_code, identifier_value, normalized_value, edition_id, is_preferred) " +
-    "SELECT 'olid', olid, olid, edition_id, FALSE FROM edition_ids WHERE olid ~ '^OL[0-9]+M
+  "INSERT INTO bibliotheque.bibliographic_identifiers (scheme_code, identifier_value, normalized_value, edition_id, is_preferred) " +
+    "SELECT 'olid', olid, olid, edition_id, FALSE FROM tmp_ol_edition_olid_candidates " +
+    "ON CONFLICT (scheme_code, normalized_value) DO NOTHING",
+  "INSERT INTO bibliotheque.bibliographic_identifiers (scheme_code, identifier_value, normalized_value, work_id, is_preferred) " +
+    "SELECT 'olid', olid, olid, work_id, FALSE FROM tmp_ol_work_olid_candidates " +
+    "ON CONFLICT (scheme_code, normalized_value) DO NOTHING",
+  "INSERT INTO bibliotheque.subjects (subject_id, subject_type, record_status) " +
     "SELECT DISTINCT subject_id, 'concept', 'provisional' FROM tmp_ol_subjects " +
     "ON CONFLICT (subject_id) DO NOTHING",
   "INSERT INTO bibliotheque.subject_labels (subject_label_id, subject_id, language_code, label_type, label_text, normalized_label, is_preferred) " +
@@ -185,9 +202,9 @@ export const PREVIEW_SQL =
   "(SELECT count(DISTINCT work_id) FROM tmp_ol_work_disciplines)::bigint AS scientifically_classified_works, " +
   "(SELECT count(*) FROM tmp_ol_work_disciplines)::bigint AS discipline_assignments, " +
   "(SELECT count(*) FROM tmp_ol_work_publication_types)::bigint AS publication_type_assignments, " +
-  "(SELECT count(DISTINCT edition_id) FROM bibliotheque.edition_expressions WHERE edition_id IN (SELECT edition_id FROM tmp_ol_source_work))::bigint AS edition_expression_links, " +
-  "(SELECT count(*) FROM bibliotheque.bibliographic_identifiers WHERE scheme_code='olid' AND edition_id IN (SELECT edition_id FROM tmp_ol_source_work))::bigint AS edition_olid_identifiers, " +
-  "(SELECT count(*) FROM bibliotheque.bibliographic_identifiers WHERE scheme_code='olid' AND work_id IN (SELECT work_id FROM tmp_ol_source_work))::bigint AS work_olid_identifiers";
+  "(SELECT count(*) FROM tmp_ol_edition_expression_candidates)::bigint AS edition_expression_candidates, " +
+  "(SELECT count(*) FROM tmp_ol_edition_olid_candidates)::bigint AS edition_olid_candidates, " +
+  "(SELECT count(*) FROM tmp_ol_work_olid_candidates)::bigint AS work_olid_candidates";
 
 const AFTER_SQL =
   "SELECT " +

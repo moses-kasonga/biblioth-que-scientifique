@@ -294,13 +294,45 @@ export async function ensureEditionExpressionAssociation(client, { editionId, wo
 
 async function findExpressionForEdition(client, workSourceRecordId, editionSourceRecordId, workId) {
   const edition = await client.query(
-    "SELECT payload->'languages' AS languages FROM bibliotheque.source_records WHERE source_record_id=$1",
+    "SELECT payload->>'title' AS title, payload->'languages' AS languages FROM bibliotheque.source_records WHERE source_record_id=$1",
     [editionSourceRecordId],
   );
   const rawLanguages = Array.isArray(edition.rows[0]?.languages) ? edition.rows[0].languages : [];
   const languageCodes = [...new Set(rawLanguages
     .map((item) => normalizeOpenLibraryLanguage(String(item?.key ?? "").split("/").pop()))
     .filter(Boolean))];
+
+  // Create a language-specific Expression only when one unambiguous language exists
+  // and the language is already present in the controlled reference table.
+  if (languageCodes.length === 1) {
+    const languageCode = languageCodes[0];
+    const available = await client.query(
+      "SELECT 1 FROM bibliotheque.languages WHERE code=$1 AND is_active=true",
+      [languageCode],
+    );
+    if (available.rowCount === 1) {
+      const expressionId = rawMd5Uuid("openlibrary-expression-v1:" + workId + ":" + languageCode);
+      await client.query(
+        "INSERT INTO bibliotheque.work_expressions (expression_id,work_id,expression_type,record_status) VALUES ($1,$2,'other','provisional') ON CONFLICT (expression_id) DO NOTHING",
+        [expressionId, workId],
+      );
+      await client.query(
+        "INSERT INTO bibliotheque.expression_languages (expression_id,language_code,is_primary,language_role) VALUES ($1,$2,true,'content') ON CONFLICT (expression_id,language_code) DO NOTHING",
+        [expressionId, languageCode],
+      );
+      const title = String(edition.rows[0]?.title ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ");
+      const normalized = title.toLocaleLowerCase("en");
+      if (title && normalized) {
+        const titleId = rawMd5Uuid("openlibrary-title-v1:" + expressionId + ":" + normalized);
+        await client.query(
+          "INSERT INTO bibliotheque.expression_titles (expression_title_id,expression_id,language_code,title_type,title_text,normalized_title,is_preferred,sequence_no) VALUES ($1,$2,$3,'preferred',$4,$5,true,1) ON CONFLICT DO NOTHING",
+          [titleId, expressionId, languageCode, title, normalized],
+        );
+      }
+      await insertSourceLink(client, workSourceRecordId, "expression_id", expressionId);
+      return expressionId;
+    }
+  }
 
   if (languageCodes.length) {
     const matching = await client.query(

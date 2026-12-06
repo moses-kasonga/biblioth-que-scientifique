@@ -152,4 +152,6 @@ test("matches legacy Open Library authors by their source-array sequence", async
   assert.match(captured.sql, /wa\.sequence_no=author_ref\.ordinality/);
   assert.match(captured.sql, /srl\.work_id IS NOT NULL/);
   assert.match(captured.sql, /wa\.role_code='author'/);
+  assert.match(captured.sql, /ss\.source_system_id=\$1/);
+  assert.doesNotMatch(captured.sql, /ss\.source_code=\$1/);
 });

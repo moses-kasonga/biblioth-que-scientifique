@@ -125,10 +125,15 @@ function normalizeEdition(row, raw, classification = { status: "selected", scien
     external_record_id: editionId,
     source_record_version: row.revision || row.lastModified || "unknown",
     publication_year: year,
-    selection_status: classification === "review_missing_year" ? "review_required" : "selected",
+    selection_status: classification.status === "review_missing_year" ? "review_required" : "selected",
     title: String(raw.title ?? "").trim(),
     publisher_names: Array.isArray(raw.publishers) ? raw.publishers.map(String) : [],
     language_codes: languages,
+    raw_language_keys: [...new Set(languagesRaw.map((item) => String(item?.key ?? "").split("/").pop()).filter(Boolean))],
+    physical_format: String(raw.physical_format ?? "").trim() || null,
+    extent_text: raw.pagination ?? (raw.number_of_pages ? String(raw.number_of_pages) + " pages" : null),
+    description: typeof raw.description === "string" ? raw.description : (typeof raw.description?.value === "string" ? raw.description.value : null),
+    science_classification: classification.science,
     work_keys: workKeys,
     isbn_identifiers: isbnIdentifiers,
     subjects,
@@ -265,9 +270,9 @@ export async function scanOpenLibraryDumps(options) {
 
       const year = parsePublicationYear(raw.publish_date);
       const classification = classifyEdition(raw, year, fromYear, toYear);
-      if (classification === "outside_year_window") { editionStats.outsideYearWindow += 1; continue; }
-      if (classification === "non_scientific") { editionStats.nonScientific += 1; continue; }
-      if (classification === "review_missing_year") editionStats.reviewMissingYear += 1;
+      if (classification.status === "outside_year_window") { editionStats.outsideYearWindow += 1; continue; }
+      if (classification.status === "non_scientific") { editionStats.nonScientific += 1; continue; }
+      if (classification.status === "review_missing_year") editionStats.reviewMissingYear += 1;
       if (!year) editionStats.missingYear += 1;
 
       if (editionStats.selected >= maxEditions && !editionIds.has(keyId(row.key, "M"))) break;

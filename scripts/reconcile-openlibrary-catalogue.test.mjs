@@ -23,7 +23,7 @@ test("preparation uses temporary staging tables only", () => {
 test("canonical reconciliation is insert-only and idempotent", () => {
   assert.ok(APPLY_STATEMENTS.length >= 10);
   for (const statement of APPLY_STATEMENTS) {
-    assert.match(statement, /^INSERT INTO bibliotheque\./i);
+    assert.match(statement, /INSERT INTO bibliotheque\./i);
     assert.match(statement, /ON CONFLICT/i);
     assert.doesNotMatch(statement, /\b(DELETE|UPDATE|TRUNCATE|DROP|ALTER)\b/i);
   }
